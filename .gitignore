@@ -1,0 +1,28 @@
+# deps / build
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+
+# secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.forge/
+.forgerc*
+
+# eval raw data (large, third-party)
+eval/data/raw/
+
+# logs / os
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
