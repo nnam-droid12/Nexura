@@ -3,8 +3,8 @@
 ## Environment
 | Item | Value |
 |---|---|
-| Node | v22.21.1 ✅ (≥20) |
-| Forge CLI | _installing_ (need ≥ 13.3.0 for `rovo:mcp`) |
+| Node | v22.21.1 ❌ — Forge CLI needs ^22.23.4 || ^24.22.1 || >=26.12.1 |
+| Forge CLI | installed (latest), blocked on Node version |
 | Dev site URL | _pending `forge site provision`_ |
 | Dev site expiry | _pending_ |
 | Forge app id | _pending `forge register`_ |
@@ -17,7 +17,7 @@
 - Phase 1 spikes (`spikes/`, results in `docs/SPIKES.md`).
 
 ## Blockers
-- Waiting on user: `forge login`, `forge site provision`.
+- Waiting on user: upgrade Node to 24 LTS, then `forge login`, `forge site provision`.
 
 ## Decisions (and why)
 - **Doc differences from the brief** are recorded in `docs/PLAN.md §1`. Highlights: the action module is `action` (not `rovo:action`). Structured LLM output uses forced tool calls (no `response_format`). Teamwork Graph needs persisted Cypher queries. `app.rovo` metadata becomes mandatory 2027-01-05.
