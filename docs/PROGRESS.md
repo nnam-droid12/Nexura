@@ -3,7 +3,7 @@
 ## Environment
 | Item | Value |
 |---|---|
-| Node | v22.21.1 ❌ — Forge CLI needs ^22.23.4 || ^24.22.1 || >=26.12.1 |
+| Node | v22.21.1 ❌ — Forge CLI needs 22.23.4+, 24.22.1+ or 26.12.1+ |
 | Forge CLI | installed (latest), blocked on Node version |
 | Dev site URL | _pending `forge site provision`_ |
 | Dev site expiry | _pending_ |
