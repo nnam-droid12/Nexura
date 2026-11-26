@@ -6,7 +6,9 @@
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
-    "lint": "tsc -p tsconfig.json --noEmit"
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "prebuild": "npm run build -w @nexura/core --prefix ..",
+    "deploy": "npm run build -w @nexura/core --prefix .. && forge deploy --non-interactive -e development"
   },
   "dependencies": {
     "@nexura/core": "0.1.0",

@@ -29,12 +29,14 @@
 
 - 2026-11-26: **Nexura deployed + installed.** Verified on the site: install → migrate queue → 3 tables created; comment by an app → trigger → queue → consumer → pre-filter `not_internal_author` in ~5 s. (The bundler consumes the workspace `@nexura/core` fine; the app tsconfig must not set noEmit.)
 
+- 2026-11-26: **Seeded** (ENGS-30…54, PLAT-33510…33522). 25 replies → 10 sent to the LLM, 15 screened out at $0 (60%), 11 promises recorded. All 4 traps ignored (look-into-it, internal note, past tense, question). Miss: ENGS-40 "we can offer … in H1": the deploy bundled a **stale core build** from before that grammar fix. Fixed with `npm run deploy` (rebuilds core first); ENGS-40 needs a "Rescan comments".
+- 2026-11-26: **HERO VERIFIED LIVE.** PLAT-33510 due 2027-03-12 → 2027-05-21 at 13:24:04.9; at 13:24:09.9 the impact consumer had marked ENGS-30/31/32 (Northwind, Acme, Brightline) **broken**: "The epic PLAT-33510 due date is now 2027-05-21, after the promised 2027-03-31." Restoring the date un-broke all three in 4 s.
+
 ## Next
-- User: classic API token in env vars → run the seeder (never paste the token into chat).
 - Me: deploy + install Nexura, seed, verify the end-to-end hero flow on the dev site; then Phase 3 UI (global page: inbox, customer ledger, graph view, settings).
 
 ## Blockers
-- Waiting on user: run the seeder with their API token.
+- None.
 
 ## Decisions (and why)
 - **Teamwork Graph is asUser-only** (measured). Triggers use the Jira REST GraphPort adapter, and UI/Rovo/MCP use TWG.

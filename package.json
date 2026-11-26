@@ -10,7 +10,8 @@
     "build": "npm run build --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present"
+    "lint": "npm run lint --workspaces --if-present",
+    "deploy": "npm run build -w @nexura/core && cd app && forge deploy --non-interactive -e development"
   },
   "engines": {
     "node": ">=22.23.4"
