@@ -158,3 +158,49 @@ export function pmImpactNote(changedKey: string, broken: NotePromise[], links: N
     p(t('Support has been alerted on each ticket with a drafted update. If the new date is not final yet, tell support so the update says so.'), ...(links.nexura ? [t(' '), link('Open Nexura', links.nexura)] : [])),
   ));
 }
+
+// ---------------- 3. follow-up: now tracking after the missing link was added ----------------
+export function trackingNote(pr: NotePromise, links: NoteLinks = {}) {
+  return doc(panel('success',
+    p(strong('Now tracking'), t(' • by Nexura')),
+    p(t('Thanks. The promise to '), strong(who(pr)), t(' '), em(`“${pr.quote}”`), t(' now depends on '), ...dependsOn(pr, links), t('.')),
+    p(strong(`Status: ${STATE_WORD[pr.state] ?? pr.state}. `), t(pr.stateReason.text)),
+  ));
+}
+
+// ---------------- 8. @mention / assignment: a promise review of this ticket ----------------
+export function reviewNote(
+  issueKey: string,
+  onTicket: NotePromise[],
+  otherForCustomer: NotePromise[],
+  links: NoteLinks = {},
+  askedBy?: string | null,
+) {
+  const active = onTicket.filter((x) => x.state !== 'dismissed');
+  const trouble = [...active, ...otherForCustomer].filter((x) => x.state === 'broken' || x.state === 'at_risk');
+  const customer = active[0]?.customer.orgName ?? otherForCustomer[0]?.customer.orgName ?? null;
+  const line = (x: NotePromise, showTicket: boolean): AdfInline[] => [
+    strong(STATE_WORD[x.state] ?? x.state), t(' — '), em(`“${x.quote}”`), t(` (promised ${promisedPhrase(x)})`),
+    ...(showTicket ? [t(' on '), issueLink(x.sourceIssueKey, links)] : []),
+    ...(x.state === 'broken' || x.state === 'at_risk' ? [t('. '), t(x.stateReason.text)] : []),
+  ];
+  const blocks: AdfBlock[] = [
+    p(strong(`Promise review of ${issueKey}`), t(' • by Nexura')),
+    p(...(askedBy ? [mention(askedBy), t(' ')] : []), t(active.length
+      ? `${active.length} promise${active.length === 1 ? '' : 's'} recorded on this ticket${customer ? ` to ${customer}` : ''}:`
+      : 'No promises are recorded on this ticket yet.')),
+  ];
+  if (active.length) blocks.push(ul(...active.map((x) => line(x, false))));
+  const others = otherForCustomer.filter((x) => x.sourceIssueKey !== issueKey && x.state !== 'dismissed');
+  if (others.length) {
+    blocks.push(p(t(`Other open promises to ${customer ?? 'this customer'}:`)));
+    blocks.push(ul(...others.slice(0, 8).map((x) => line(x, true))));
+  }
+  blocks.push(p(strong('Before you reply: '), t(trouble.length
+    ? `${trouble.length} earlier promise${trouble.length === 1 ? ' no longer holds' : 's no longer hold'}. Acknowledge ${trouble.length === 1 ? 'it' : 'them'} honestly and do not repeat the old date${trouble.length === 1 ? '' : 's'}; a drafted update is ready in the Promises panel.`
+    : active.length || others.length
+      ? 'Everything promised still holds. Stay consistent with the dates above.'
+      : 'Nothing to stay consistent with yet. If you promise a date or a release, Nexura will track it.')));
+  if (links.nexura) blocks.push(p(link('Open Nexura', links.nexura)));
+  return doc(panel(trouble.length ? 'warning' : 'info', ...blocks));
+}

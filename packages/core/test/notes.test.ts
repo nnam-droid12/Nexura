@@ -99,3 +99,30 @@ describe('PM impact comment (4)', () => {
     expect(json(d)).toContain('https://acme.atlassian.net/browse/ENGS-32');
   });
 });
+
+describe('follow-up and review notes (3, 8)', () => {
+  it('tracking note confirms the new dependency and status', async () => {
+    const { trackingNote } = await import('../src/notes.js');
+    const text = adfPlain(trackingNote(base(), LINKS));
+    expect(text).toContain('Now tracking • by Nexura');
+    expect(text).toContain('now depends on PLAT-33513 → epic PLAT-33510.');
+    expect(text).toContain('Status: On track.');
+  });
+  it('review lists ticket promises, other customer promises and reply guidance', async () => {
+    const { reviewNote } = await import('../src/notes.js');
+    const broken = base({ state: 'broken', stateReason: { code: 'x', text: 'The epic moved.' } });
+    const other = base({ id: 'o', sourceIssueKey: 'ENGS-39', quote: 'answer within 2 business days', state: 'open' });
+    const d = reviewNote('ENGS-30', [broken], [other], LINKS, 'agent-9');
+    const text = adfPlain(d);
+    expect(text).toContain('Promise review of ENGS-30 • by Nexura');
+    expect(text).toContain('@agent-9 1 promise recorded on this ticket to Northwind Logistics:');
+    expect(text).toContain('Broken — “The new bulk export engine ships in Q1”');
+    expect(text).toContain('Other open promises to Northwind Logistics:');
+    expect(text).toContain('1 earlier promise no longer holds');
+    expect(JSON.stringify(d)).toContain('"panelType":"warning"');
+  });
+  it('review of a ticket with no promises says so', async () => {
+    const { reviewNote } = await import('../src/notes.js');
+    expect(adfPlain(reviewNote('ENGS-1', [], []))).toContain('No promises are recorded on this ticket yet.');
+  });
+});

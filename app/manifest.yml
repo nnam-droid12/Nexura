@@ -42,6 +42,16 @@ modules:
         - avi:jira:unreleased:version
         - avi:jira:moved:version
         - avi:jira:deleted:version
+    - key: nexura-on-mention
+      function: onMention
+      events:
+        - avi:jira:mentioned:comment
+      filter:
+        ignoreSelf: true
+    - key: nexura-on-issuelink
+      function: onIssueLink
+      events:
+        - avi:jira:created:issuelink
     - key: nexura-on-lifecycle
       function: onLifecycle
       events:
@@ -61,6 +71,9 @@ modules:
     - key: nexura-impact-consumer
       queue: nexura-impact
       function: impactConsumer
+    - key: nexura-teammate-consumer
+      queue: nexura-teammate
+      function: teammateConsumer
     - key: nexura-migrate-consumer
       queue: nexura-migrate
       function: migrateConsumer
@@ -264,6 +277,13 @@ modules:
       timeoutSeconds: 300
     - key: migrateConsumer
       handler: index.migrateConsumer
+    - key: onMention
+      handler: index.onMention
+    - key: onIssueLink
+      handler: index.onIssueLink
+    - key: teammateConsumer
+      handler: index.teammateConsumer
+      timeoutSeconds: 120
       timeoutSeconds: 300
     - key: resolver
       handler: index.resolver

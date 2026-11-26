@@ -8,6 +8,9 @@ export {
   commentConsumer,
   impactConsumer,
   migrateConsumer,
+  onMention,
+  onIssueLink,
+  teammateConsumer,
 } from './handlers';
 export { handler as resolver } from './resolvers';
 export {
