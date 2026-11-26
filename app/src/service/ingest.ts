@@ -39,7 +39,9 @@ const REASON_TEXT: Record<string, string> = {
 };
 
 export function confirmReason(reasons: string[]): StateReason {
-  const parts = reasons.filter((r) => r !== 'conditional').map((r) => REASON_TEXT[r] ?? r.replace(/_/g, ' '));
+  // "hedged" already says the wording is soft; don't say it twice.
+  const shown = reasons.filter((r) => r !== 'conditional' && !(r === 'low_confidence' && reasons.includes('hedged')));
+  const parts = [...new Set(shown.map((r) => REASON_TEXT[r] ?? r.replace(/_/g, ' ')))];
   return { code: 'needs_confirmation', text: `Possible promise. Confirm? (${parts.join('; ') || 'needs review'}).` };
 }
 

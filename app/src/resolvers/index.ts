@@ -22,6 +22,8 @@ import { notifyChanged } from '../service/notify';
 import { ensureSchema } from '../service/schema-guard';
 import { getSettings, saveSettings, type Settings } from '../settings';
 import { toView } from './view';
+import { buildGraph } from './graph';
+import { kvs } from '@forge/kvs';
 
 interface Ctx { accountId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
@@ -76,6 +78,11 @@ resolver.define('customer.ledger', async ({ payload }: Req<{ customer: string }>
 });
 
 resolver.define('promise.get', async ({ payload }: Req<{ id: string }>) => toView(await loadForUser(payload.id)));
+
+resolver.define('graph.get', async ({ payload }: Req<{ promiseId: string }>) => {
+  await loadForUser(payload.promiseId);
+  return buildGraph(payload.promiseId, ((await kvs.get('nexura:site-url')) as string | undefined) ?? null);
+});
 
 resolver.define('activity.since', async ({ payload }: Req<{ id?: number }>) => {
   await ensureSchema();

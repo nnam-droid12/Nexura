@@ -1,0 +1,366 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import ForgeReconciler, {
+  Badge,
+  Box,
+  Button,
+  ButtonGroup,
+  DynamicTable,
+  EmptyState,
+  Heading,
+  Inline,
+  Label,
+  Lozenge,
+  RadioGroup,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Strong,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Text,
+  Textfield,
+  Toggle,
+  useProductContext,
+  xcss,
+} from '@forge/react';
+import { byUrgency, call, DraftModal, fmtWhen, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
+
+interface Customer { name: string; total: number; broken: number; atRisk: number }
+interface Activity { id: number; at: string; kind: string; promise_id: string | null; issue_key: string | null; actor: string | null; summary: string | null }
+interface Stats { comments: number; screenedOut: number; extracted: number; promises: number; inputTokens: number; outputTokens: number }
+interface Settings { watchedProjects: string[]; atRiskDays: number; timeZone: string; aiMode: 'llm' | 'rules'; model: string; excludedAuthors: string[] }
+type Opt = { label: string; value: string };
+
+const tile = xcss({ padding: 'space.150', borderRadius: 'radius.medium', borderStyle: 'solid', borderWidth: 'border.width', borderColor: 'color.border', minWidth: '140px' });
+const tileDanger = xcss({ padding: 'space.150', borderRadius: 'radius.medium', borderStyle: 'solid', borderWidth: 'border.width', borderColor: 'color.border.danger', backgroundColor: 'color.background.danger', minWidth: '140px' });
+
+const STATE_OPTS: Opt[] = [
+  { label: 'Broken', value: 'broken' },
+  { label: 'At risk', value: 'at_risk' },
+  { label: 'Possible promise', value: 'needs_confirmation' },
+  { label: 'On track', value: 'open' },
+  { label: 'Kept', value: 'kept' },
+  { label: 'Customer updated', value: 'resolved' },
+];
+const DUE_OPTS: Opt[] = [
+  { label: 'Any time', value: '' },
+  { label: 'Due in 7 days', value: '7' },
+  { label: 'Due in 30 days', value: '30' },
+  { label: 'Due in 90 days', value: '90' },
+];
+const plusDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+function Tile({ label, value, danger }: { label: string; value: number; danger?: boolean }) {
+  return (
+    <Box xcss={danger && value > 0 ? tileDanger : tile}>
+      <Stack space="space.050">
+        <Text size="small">{label}</Text>
+        <Heading as="h2">{String(value)}</Heading>
+      </Stack>
+    </Box>
+  );
+}
+
+// ---------------- Inbox ----------------
+
+function Inbox({ accountId }: { accountId?: string }) {
+  const [rows, setRows] = useState<PromiseView[] | null>(null);
+  const [all, setAll] = useState<PromiseView[]>([]);
+  const [customers, setCustomers] = useState<Opt[]>([]);
+  const [states, setStates] = useState<Opt[]>(STATE_OPTS.slice(0, 3));
+  const [customer, setCustomer] = useState<Opt | null>(null);
+  const [due, setDue] = useState<Opt>(DUE_OPTS[0]!);
+  const [mine, setMine] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [drafting, setDrafting] = useState<PromiseView | null>(null);
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    try {
+      const filter = {
+        states: states.map((s) => s.value),
+        ...(customer ? { customer: customer.value } : {}),
+        ...(mine && accountId ? { owner: accountId } : {}),
+        ...(due.value ? { dueBefore: plusDays(Number(due.value)) } : {}),
+      };
+      const [r, everything, c] = await Promise.all([
+        call<{ promises: PromiseView[]; latestActivity: number }>('inbox.list', filter),
+        call<{ promises: PromiseView[] }>('inbox.list', { states: ['broken', 'at_risk', 'needs_confirmation', 'open'], limit: 300 }),
+        call<{ customers: Customer[] }>('customers.list'),
+      ]);
+      latest.current = r.latestActivity;
+      setRows(r.promises);
+      setAll(everything.promises);
+      setCustomers(c.customers.map((x) => ({ label: x.name, value: x.name })));
+      setError(null);
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }, [states, customer, due, mine, accountId]);
+
+  useEffect(() => { void load(); }, [load]);
+  useLiveRefresh(() => void load(), latest);
+
+  const act = async (id: string, action: string) => {
+    setBusy(true);
+    try { await call('promise.act', { id, action }); await load(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
+  };
+
+  const count = (s: string) => all.filter((p) => p.state === s).length;
+  const brokenCustomers = new Set(all.filter((p) => p.state === 'broken').map((p) => p.customer).filter(Boolean)).size;
+
+  return (
+    <Stack space="space.200">
+      <Inline space="space.150" shouldWrap>
+        <Tile label="Broken" value={count('broken')} danger />
+        <Tile label="At risk" value={count('at_risk')} danger />
+        <Tile label="Possible promises" value={count('needs_confirmation')} />
+        <Tile label="On track" value={count('open')} />
+        <Tile label="Customers affected" value={brokenCustomers} danger />
+      </Inline>
+      <Inline space="space.150" alignBlock="end" shouldWrap>
+        <Box xcss={xcss({ minWidth: '320px' })}>
+          <Label labelFor="states">State</Label>
+          <Select id="states" isMulti options={STATE_OPTS} value={states} onChange={(v: Opt[]) => setStates(v ?? [])} />
+        </Box>
+        <Box xcss={xcss({ minWidth: '220px' })}>
+          <Label labelFor="customer">Customer</Label>
+          <Select id="customer" isClearable options={customers} value={customer} placeholder="All customers" onChange={(v: Opt | null) => setCustomer(v)} />
+        </Box>
+        <Box xcss={xcss({ minWidth: '180px' })}>
+          <Label labelFor="due">Due</Label>
+          <Select id="due" options={DUE_OPTS} value={due} onChange={(v: Opt) => setDue(v ?? DUE_OPTS[0]!)} />
+        </Box>
+        <Inline space="space.050" alignBlock="center">
+          <Toggle id="mine" isChecked={mine} onChange={() => setMine(!mine)} />
+          <Label labelFor="mine">Only my promises</Label>
+        </Inline>
+      </Inline>
+      {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
+      {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
+      {!rows ? <Spinner label="Loading" /> : rows.length === 0 ? (
+        <EmptyState header="Nothing needs you right now" description="No promises match these filters. Broken and at-risk promises appear here the moment the plan behind them changes." />
+      ) : (
+        <Stack space="space.150">
+          {[...rows].sort(byUrgency).map((p) => <PromiseCard key={p.id} p={p} onAct={act} onDraft={setDrafting} busy={busy} />)}
+        </Stack>
+      )}
+      <DraftModal
+        promise={drafting}
+        onClose={() => setDrafting(null)}
+        onSent={(p) => { setDrafting(null); setNote(`Update posted to ${p.sourceIssueKey}${p.customer ? ` for ${p.customer}` : ''}.`); void load(); }}
+      />
+    </Stack>
+  );
+}
+
+// ---------------- Customers ----------------
+
+function Customers() {
+  const [list, setList] = useState<Customer[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [ledger, setLedger] = useState<PromiseView[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [drafting, setDrafting] = useState<PromiseView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+
+  const load = useCallback(async () => {
+    try {
+      setList((await call<{ customers: Customer[] }>('customers.list')).customers);
+      if (selected) setLedger((await call<{ promises: PromiseView[] }>('customer.ledger', { customer: selected })).promises);
+    } catch (e) { setError(String(e)); }
+  }, [selected]);
+  useEffect(() => { void load(); }, [load]);
+  useLiveRefresh(() => void load(), latest);
+
+  const act = async (id: string, action: string) => {
+    setBusy(true);
+    try { await call('promise.act', { id, action }); await load(); } finally { setBusy(false); }
+  };
+
+  if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
+  if (!list) return <Spinner label="Loading customers" />;
+  if (list.length === 0) return <EmptyState header="No customers yet" description="Promises made on Jira Service Management requests are grouped by the customer's organization." />;
+
+  if (selected) {
+    const sorted = [...(ledger ?? [])].sort((a, b) => b.madeAt.localeCompare(a.madeAt));
+    return (
+      <Stack space="space.200">
+        <Inline space="space.100" alignBlock="center">
+          <Button appearance="subtle" onClick={() => { setSelected(null); setLedger(null); }}>← All customers</Button>
+          <Heading as="h3">{selected}</Heading>
+        </Inline>
+        <Text>Everything we have told {selected}, newest first. Use this before a call.</Text>
+        {!ledger ? <Spinner /> : sorted.filter((p) => p.state !== 'dismissed').map((p) => (
+          <Stack key={p.id} space="space.050">
+            <PromiseCard p={p} onAct={act} onDraft={setDrafting} busy={busy} />
+            <Box xcss={xcss({ paddingLeft: 'space.200' })}>
+              {p.history.map((h, i) => (
+                <Text key={i} size="small">{fmtWhen(h.at)} · {h.from ? `${h.from.replace('_', ' ')} → ` : ''}{h.to.replace('_', ' ')} · {h.reason}</Text>
+              ))}
+            </Box>
+          </Stack>
+        ))}
+        <DraftModal promise={drafting} onClose={() => setDrafting(null)} onSent={() => { setDrafting(null); void load(); }} />
+      </Stack>
+    );
+  }
+
+  return (
+    <DynamicTable
+      caption="Customers with promises"
+      head={{ cells: [{ key: 'name', content: 'Customer' }, { key: 'broken', content: 'Broken' }, { key: 'risk', content: 'At risk' }, { key: 'total', content: 'Promises' }, { key: 'open', content: '' }] }}
+      rows={list.map((c) => ({
+        key: c.name,
+        cells: [
+          { key: 'name', content: <Strong>{c.name}</Strong> },
+          { key: 'broken', content: c.broken ? <Lozenge appearance="removed" isBold>{String(c.broken)}</Lozenge> : <Text>0</Text> },
+          { key: 'risk', content: c.atRisk ? <Lozenge appearance="moved">{String(c.atRisk)}</Lozenge> : <Text>0</Text> },
+          { key: 'total', content: <Badge>{c.total}</Badge> },
+          { key: 'open', content: <Button appearance="subtle" onClick={() => setSelected(c.name)}>Open ledger</Button> },
+        ],
+      }))}
+    />
+  );
+}
+
+// ---------------- Activity ----------------
+
+function ActivityFeed() {
+  const [items, setItems] = useState<Activity[] | null>(null);
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    const r = await call<{ items: Activity[]; latest: number }>('activity.since', { id: 0 });
+    latest.current = r.latest;
+    setItems(r.items);
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  useLiveRefresh(() => void load(), latest);
+  if (!items) return <Spinner label="Loading activity" />;
+  if (items.length === 0) return <EmptyState header="No activity yet" description="Recorded promises, plan changes and customer updates appear here as they happen." />;
+  const tone = (k: string) => (k === 'state_broken' ? 'removed' : k === 'state_at_risk' ? 'moved' : k === 'customer_updated' || k === 'state_kept' ? 'success' : k.startsWith('state_open') ? 'inprogress' : 'default');
+  const label = (k: string) => ({ promise_recorded: 'Recorded', state_broken: 'Broken', state_at_risk: 'At risk', state_open: 'On track', state_kept: 'Kept', customer_updated: 'Customer updated', user_confirm: 'Confirmed', user_dismiss: 'Dismissed', user_mark_resolved: 'Handled', user_reopen: 'Reopened' } as Record<string, string>)[k] ?? k;
+  return (
+    <Stack space="space.100">
+      {items.map((a) => (
+        <Inline key={a.id} space="space.100" alignBlock="start">
+          <Box xcss={xcss({ minWidth: '120px' })}><Text size="small">{fmtWhen(a.at)}</Text></Box>
+          <Lozenge appearance={tone(a.kind) as 'default'}>{label(a.kind)}</Lozenge>
+          <Text>{a.summary ?? ''}</Text>
+        </Inline>
+      ))}
+    </Stack>
+  );
+}
+
+// ---------------- Settings ----------------
+
+function SettingsTab() {
+  const [s, setS] = useState<Settings | null>(null);
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [projects, setProjects] = useState('');
+  const [purge, setPurge] = useState('');
+  useEffect(() => {
+    void call<Settings>('settings.get').then((x) => { setS(x); setProjects(x.watchedProjects.join(', ')); });
+    void call<Stats>('stats.get').then(setStats);
+  }, []);
+  if (!s) return <Spinner label="Loading settings" />;
+  const save = async () => {
+    try {
+      const saved = await call<Settings>('settings.save', { ...s, watchedProjects: projects.split(',').map((x) => x.trim()).filter(Boolean) });
+      setS(saved);
+      setMsg({ ok: true, text: 'Settings saved.' });
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+  };
+  const doPurge = async () => {
+    try { await call('admin.purge', { confirm: purge }); setMsg({ ok: true, text: 'All Nexura data deleted.' }); setPurge(''); } catch (e) { setMsg({ ok: false, text: String(e) }); }
+  };
+  const screened = stats && stats.comments ? Math.round((stats.screenedOut / stats.comments) * 100) : 0;
+  const cost = stats ? (stats.inputTokens * 0.5 + stats.outputTokens * 2.5) / 1_000_000 : 0;
+  return (
+    <Stack space="space.300">
+      {msg && <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage>}
+      {stats && (
+        <Stack space="space.100">
+          <Heading as="h4">How Nexura is working</Heading>
+          <Inline space="space.150" shouldWrap>
+            <Tile label="Comments read" value={stats.comments} />
+            <Tile label="Screened out by rules (no AI)" value={stats.screenedOut} />
+            <Tile label="Sent to AI" value={stats.extracted} />
+            <Tile label="Promises recorded" value={stats.promises} />
+          </Inline>
+          <Text size="small">{screened}% of comments never reached the model. AI cost so far ≈ ${cost.toFixed(4)} ({stats.inputTokens} in / {stats.outputTokens} out tokens). AI only proposes; every promise is verified by code and every state is decided by rules.</Text>
+        </Stack>
+      )}
+      <Stack space="space.150">
+        <Heading as="h4">Settings</Heading>
+        <Box>
+          <Label labelFor="projects">Projects to watch (comma separated keys; empty = all)</Label>
+          <Textfield id="projects" value={projects} onChange={(e) => setProjects(String(e.target.value ?? ''))} placeholder="ENGS, PLAT" />
+        </Box>
+        <Box>
+          <Label labelFor="days">At-risk window (days before the promised date)</Label>
+          <Textfield id="days" type="number" value={String(s.atRiskDays)} onChange={(e) => setS({ ...s, atRiskDays: Number(e.target.value) })} />
+        </Box>
+        <Box>
+          <Label labelFor="tz">Timezone used to read “by Friday”, “end of month”</Label>
+          <Textfield id="tz" value={s.timeZone} onChange={(e) => setS({ ...s, timeZone: String(e.target.value ?? '') })} placeholder="America/New_York" />
+        </Box>
+        <Box>
+          <Label labelFor="ai">Extraction</Label>
+          <RadioGroup
+            name="ai"
+            value={s.aiMode}
+            options={[
+              { label: 'AI proposes, code verifies (Forge LLM, Runs on Atlassian)', value: 'llm' },
+              { label: 'Rules only (no AI): matches become possible promises to confirm', value: 'rules' },
+            ]}
+            onChange={(e) => setS({ ...s, aiMode: (e.target.value as 'llm' | 'rules') ?? 'llm' })}
+          />
+        </Box>
+        <ButtonGroup><Button appearance="primary" onClick={save}>Save settings</Button></ButtonGroup>
+        <Text size="small">Saving needs Jira administrator permission.</Text>
+      </Stack>
+      <Stack space="space.100">
+        <Heading as="h4">Privacy</Heading>
+        <Text>Nexura stores quotes and references, not whole conversations, and never leaves Atlassian. Deleting a comment deletes every promise taken from it. To delete everything, type DELETE ALL.</Text>
+        <Inline space="space.100" alignBlock="center">
+          <Textfield id="purge" value={purge} onChange={(e) => setPurge(String(e.target.value ?? ''))} placeholder="DELETE ALL" />
+          <Button appearance="danger" isDisabled={purge !== 'DELETE ALL'} onClick={doPurge}>Delete all Nexura data</Button>
+        </Inline>
+      </Stack>
+    </Stack>
+  );
+}
+
+function App() {
+  const ctx = useProductContext();
+  const accountId = ctx?.accountId;
+  return (
+    <Stack space="space.200">
+      <Stack space="space.050">
+        <Heading as="h1">Nexura</Heading>
+        <Text>Every promise your team made to a customer, and the ones a plan change just broke.</Text>
+      </Stack>
+      <Tabs id="nexura-tabs">
+        <TabList>
+          <Tab>Inbox</Tab>
+          <Tab>Customers</Tab>
+          <Tab>Activity</Tab>
+          <Tab>Settings</Tab>
+        </TabList>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Inbox {...(accountId ? { accountId } : {})} /></Box></TabPanel>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Customers /></Box></TabPanel>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><ActivityFeed /></Box></TabPanel>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><SettingsTab /></Box></TabPanel>
+      </Tabs>
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);

@@ -85,6 +85,15 @@ modules:
       resolver:
         function: resolver
 
+  jira:globalPage:
+    - key: nexura-home
+      title: Nexura
+      icon: resource:assets;icon.svg
+      resource: home
+      render: native
+      resolver:
+        function: resolver
+
   function:
     - key: onComment
       handler: index.onComment
@@ -114,6 +123,10 @@ modules:
 resources:
   - key: panel
     path: src/frontend/panel/index.tsx
+  - key: home
+    path: src/frontend/home/index.tsx
+  - key: graph
+    path: static/graph
   - key: assets
     path: static/assets
 

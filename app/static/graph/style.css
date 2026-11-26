@@ -1,0 +1,67 @@
+:root {
+  --text: var(--ds-text, #172b4d);
+  --subtle: var(--ds-text-subtle, #44546f);
+  --surface: var(--ds-surface, #fff);
+  --raised: var(--ds-surface-raised, #fff);
+  --border: var(--ds-border, #dcdfe4);
+  --brand: var(--ds-border-brand, #0c66e4);
+  --danger: var(--ds-border-danger, #e2483d);
+  --danger-bg: var(--ds-background-danger, #ffeceb);
+  --danger-text: var(--ds-text-danger, #ae2e24);
+  --warn-bg: var(--ds-background-warning, #fff7d6);
+  --success-bg: var(--ds-background-success, #dcfff1);
+  --info-bg: var(--ds-background-information, #e9f2ff);
+  --edge: var(--ds-border-bold, #8590a2);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface); color: var(--text); }
+main { padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; min-height: 100vh; }
+.loading, .error { padding: 24px; color: var(--subtle); }
+.error { color: var(--danger-text); }
+
+.header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.reason { font-size: 14px; }
+.ripple-count { font-size: 12px; font-weight: 600; color: var(--danger-text); background: var(--danger-bg); padding: 2px 8px; border-radius: 3px; animation: pulse 1.6s ease-in-out 1s 3; }
+.lozenge { font-size: 11px; font-weight: 700; text-transform: uppercase; padding: 2px 6px; border-radius: 3px; background: var(--info-bg); }
+.lozenge.broken { background: var(--danger); color: #fff; }
+.lozenge.at_risk { background: var(--warn-bg); }
+.lozenge.kept, .lozenge.resolved { background: var(--success-bg); }
+
+.canvas { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
+svg { display: block; min-width: 900px; }
+
+.node { opacity: 0; animation: appear 0.4s ease-out forwards; cursor: default; }
+.node[tabindex="0"] { cursor: pointer; }
+.node rect { fill: var(--raised); stroke: var(--border); stroke-width: 1.5; }
+.node.promise rect { stroke: var(--brand); stroke-width: 2; }
+.node.customer rect { fill: var(--info-bg); }
+.node.change rect { fill: var(--danger-bg); stroke: var(--danger); stroke-dasharray: 5 3; }
+.node.changed:not(.change) rect { stroke: var(--danger); stroke-width: 2.5; animation: alarm 1.2s ease-in-out 0.8s 4; }
+.node.st-broken.promise rect, .node.sibling.st-broken rect { fill: var(--danger-bg); stroke: var(--danger); }
+.node.sibling.st-broken rect { animation: alarm 1.2s ease-in-out 1.6s 3; }
+.node.sibling.st-at_risk rect { fill: var(--warn-bg); }
+.node .kind { font-size: 9.5px; font-weight: 700; letter-spacing: 0.06em; fill: var(--subtle); }
+.node .title { font-size: 13px; font-weight: 600; fill: var(--text); }
+.node .sub { font-size: 11px; fill: var(--subtle); }
+.node:focus { outline: none; }
+.node:focus rect, .node[tabindex="0"]:hover rect { stroke: var(--brand); stroke-width: 2.5; }
+
+.edge { fill: none; stroke: var(--edge); stroke-width: 1.5; opacity: 0; animation: appear 0.3s ease-out forwards; }
+.edge.broken { stroke: var(--danger); stroke-width: 2.5; stroke-dasharray: 8 5; animation: appear 0.3s ease-out forwards, flow 1s linear infinite; }
+.arrowhead { fill: var(--edge); }
+.arrowhead.broken { fill: var(--danger); }
+.edge-label { font-size: 10px; fill: var(--subtle); }
+
+.ripple { fill: none; stroke: var(--danger); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: ripple 1.8s ease-out infinite; }
+
+.footer { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--subtle); }
+.close { font: inherit; font-weight: 500; padding: 6px 12px; border-radius: 3px; border: none; background: var(--ds-background-neutral, #091e420f); color: var(--text); cursor: pointer; }
+.close:hover { background: var(--ds-background-neutral-hovered, #091e4224); }
+
+@keyframes appear { to { opacity: 1; } }
+@keyframes flow { to { stroke-dashoffset: -26; } }
+@keyframes ripple { 0% { opacity: 0.8; transform: scale(1); } 100% { opacity: 0; transform: scale(5); } }
+@keyframes alarm { 50% { stroke-width: 5; } }
+@keyframes pulse { 50% { transform: scale(1.06); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; } }
