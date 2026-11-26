@@ -1,0 +1,127 @@
+# Nexura — never break a promise you didn't know you made.
+# Codegeist 2026 · Apps for Business Teams
+app:
+  id: ari:cloud:ecosystem::app/REPLACE-AFTER-REGISTER
+  runtime:
+    name: nodejs24.x
+    memoryMB: 512
+    architecture: arm64
+  rovo:
+    tag: nexura
+    description: Tracks promises made to customers and flags the ones a plan change just broke
+    keywords:
+      - promises
+      - customers
+      - commitments
+
+modules:
+  # ---------------- triggers: tiny, they only enqueue ----------------
+  trigger:
+    - key: nexura-on-comment
+      function: onComment
+      events:
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
+    - key: nexura-on-comment-deleted
+      function: onCommentDeleted
+      events:
+        - avi:jira:deleted:comment
+    - key: nexura-on-issue-updated
+      function: onIssueUpdated
+      events:
+        - avi:jira:updated:issue
+      filter:
+        ignoreSelf: true
+    - key: nexura-on-version
+      function: onVersion
+      events:
+        - avi:jira:updated:version
+        - avi:jira:released:version
+        - avi:jira:unreleased:version
+        - avi:jira:moved:version
+        - avi:jira:deleted:version
+    - key: nexura-on-lifecycle
+      function: onLifecycle
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+
+  scheduledTrigger:
+    - key: nexura-recheck
+      function: recheck
+      interval: hour
+
+  # ---------------- queues: the real work ----------------
+  consumer:
+    - key: nexura-comment-consumer
+      queue: nexura-comments
+      function: commentConsumer
+    - key: nexura-impact-consumer
+      queue: nexura-impact
+      function: impactConsumer
+    - key: nexura-migrate-consumer
+      queue: nexura-migrate
+      function: migrateConsumer
+
+  # ---------------- storage + AI ----------------
+  sql:
+    - key: ledger
+      engine: mysql
+
+  llm:
+    - key: nexura-extractor
+      model:
+        - claude
+
+  # ---------------- UI ----------------
+  jira:issuePanel:
+    - key: nexura-promises-panel
+      title: Promises
+      icon: resource:assets;icon.svg
+      resource: panel
+      render: native
+      resolver:
+        function: resolver
+
+  function:
+    - key: onComment
+      handler: index.onComment
+    - key: onCommentDeleted
+      handler: index.onCommentDeleted
+    - key: onIssueUpdated
+      handler: index.onIssueUpdated
+    - key: onVersion
+      handler: index.onVersion
+    - key: onLifecycle
+      handler: index.onLifecycle
+    - key: recheck
+      handler: index.recheck
+      timeoutSeconds: 300
+    - key: commentConsumer
+      handler: index.commentConsumer
+      timeoutSeconds: 120
+    - key: impactConsumer
+      handler: index.impactConsumer
+      timeoutSeconds: 300
+    - key: migrateConsumer
+      handler: index.migrateConsumer
+      timeoutSeconds: 300
+    - key: resolver
+      handler: index.resolver
+
+resources:
+  - key: panel
+    path: src/frontend/panel/index.tsx
+  - key: assets
+    path: static/assets
+
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:servicedesk-request
+    - write:servicedesk-request
+    - manage:servicedesk-customer
+    - storage:app

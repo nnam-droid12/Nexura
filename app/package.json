@@ -1,0 +1,29 @@
+{
+  "name": "nexura-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Nexura Forge app: the promise ledger for customer-facing teams.",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "lint": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@nexura/core": "0.1.0",
+    "@forge/api": "latest",
+    "@forge/bridge": "latest",
+    "@forge/events": "latest",
+    "@forge/kvs": "latest",
+    "@forge/llm": "latest",
+    "@forge/react": "latest",
+    "@forge/realtime": "latest",
+    "@forge/resolver": "latest",
+    "@forge/sql": "latest",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

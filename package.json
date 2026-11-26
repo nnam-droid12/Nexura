@@ -3,7 +3,8 @@
   "private": true,
   "description": "Nexura: never break a promise you didn't know you made. Codegeist 2026 Forge app.",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "app"
   ],
   "scripts": {
     "build": "npm run build --workspaces --if-present",
