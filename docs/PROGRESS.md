@@ -23,12 +23,15 @@
 - 2026-11-26: Phase 1 complete. Admin page confirms the "Expose tools to MCP-compatible apps" toggle and an admin-controlled "AI models" toggle (so rules-only fallback is mandatory).
 - 2026-11-26: core engine complete, **199 tests**, CI green: extractor port (prompt extract-v1 via forced tool call, defensive parser, REPLAY by text hash, rules-only, LLM→rules fallback), comment pipeline, changelog normalisation (toString-omission gotcha, add/remove fix-version items) + impact selectors, evidence-bounded drafting with a fact post-check. Bugs caught by tests on recorded Haiku output: the model's `promisedByRaw: "we"` and the deadline-less "we'll look into it" are now neutralised by code.
 
+- 2026-11-26: **Forge app** (app/): 5 triggers → 3 queues/consumers, hourly re-check, Forge SQL ledger (promises, processed_comments, activity), Jira REST GraphPort adapter (asApp), Forge LLM extractor with rules fallback, resolvers (issue promises, inbox, customers, draft, send-as-user with explicit confirm + fact check, scan, re-check, settings, purge), live issue panel (UI Kit + Realtime + poll). Typechecks; `forge lint` clean. Not deployed yet: needs `forge register` (terms acceptance is interactive).
+- 2026-11-26: **Seed** (scripts/seed): idempotent, --reset/--break/--restore. 25 JSM requests across 3 fictional orgs, 13 product items, versions 3.2/3.3/3.4. Hero = epic "Bulk export v2" (Q1) with 3 customer promises from 2 agents. A scenario guard test runs every seeded reply through the real pipeline; on its first run it caught 2 grammar gaps (fixed).
+
 ## Next
-- User: Rovo Studio check that the MCP tool appears, then enable external MCP (admin.atlassian.com).
-- Phase 2 remaining: the Forge app (`app/`): manifest, triggers → queues → consumers, Forge SQL ledger + migrations, JiraRest GraphPort, Forge LLM adapter, settings; then the seed script.
+- User: `forge register` in app/ (terms), then a classic API token in env vars for the seeder (never pasted into chat).
+- Me: deploy + install Nexura, seed, verify the end-to-end hero flow on the dev site; then Phase 3 UI (global page: inbox, customer ledger, graph view, settings).
 
 ## Blockers
-- None. One browser-only check pending (MCP in Rovo Studio).
+- Waiting on user: `forge register` for app/ and an API token for the seeder.
 
 ## Decisions (and why)
 - **Teamwork Graph is asUser-only** (measured). Triggers use the Jira REST GraphPort adapter, and UI/Rovo/MCP use TWG.
@@ -38,4 +41,6 @@
 - **Hexagonal core** in `packages/core`, so the app and the eval harness run identical decision code.
 - **Date ambiguity policy:** resolve to the latest reasonable deadline ("by March" → 31 Mar, "next Friday" → Friday of next calendar week), so Nexura never calls a promise broken early. Anything unpinnable → needs_confirmation.
 - **The model proposes only quote / raw span / conditional / confidence.** Kind, deadline, target and state are code.
+- **Hero children carry no own dates**, so they inherit the epic's plan (the state machine uses item due date / fix version first, epic due date as fallback).
+- **Promise ids = commentId + quote offset**: at-least-once queue delivery is idempotent.
 - **Forge SQL** for the ledger (confirmed in spike 6: 34 ms insert, 25 ms indexed select).
