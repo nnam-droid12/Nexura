@@ -1,52 +1,83 @@
 # Phase 1 — feasibility spikes
 
-All six spikes run from **one throwaway app**, [`spikes/probe`](../spikes/probe). It contains triggers, scheduled trigger, `sql`, `llm`, `action`, `rovo:agent`, `rovo:mcp` and a UI Kit runner page. One register/deploy/install answers every question.
+All spikes run from **one throwaway app**, [`spikes/probe`](../spikes/probe) (`nexura-probe`, id `f59e3f0b-…8822`), installed in Jira on `one-atlas-vvvj.atlassian.net` (development env).
+It is driven **headlessly** through a secret-guarded web trigger ([`src/drive.js`](../spikes/probe/src/drive.js)). That trigger makes real Jira changes as the app, so the triggers fire, and it also runs the SQL/LLM/TWG probes. The UI Kit runner page ("Apps → Nexura Probe") runs the same probes **as the user**.
 
-Status legend: 📄 answered from docs · 🧪 measured on the dev site · ⏳ pending
+Legend: 🧪 measured on the dev site (2026-11-26) · 📄 from docs · ⏳ needs a human in the browser
 
-## How to run
-```
-cd spikes/probe
-forge register          # once; writes app.id into manifest.yml
-forge deploy
-forge install --demo-site   # pick Jira
-forge logs --tail       # in a second terminal
-```
-Then open **Apps → Nexura Probe** in Jira and click each button.
+## Summary
+
+| # | Question | Answer | Design consequence |
+|---|---|---|---|
+| 1 | Teamwork Graph | 🧪 **`asApp().requestTeamworkGraph` does not exist.** TWG is user-only. 📄 Raw Cypher is blocked for new apps, and persisted queries are needed. ⏳ asUser call. | Triggers do impact analysis through **Jira REST** (`JiraRestGraph` adapter). TWG powers the **user-facing** traversals: graph view, Rovo/MCP actions, the panel. Both sit behind `GraphPort`. |
+| 2 | Triggers | 🧪 **All needed events fire. Delivery latency 0.3–3.4 s (median ≈0.5 s)** across 13 events. | The hero "within seconds" moment is real. Polling is only a fallback. |
+| 3 | AI extraction | 🧪 Forge LLM `claude-haiku-5-5` with a forced tool call: **1.48 s, 807 in / 269 out tokens ≈ $0.0011 per candidate comment.** | Use Forge LLM in an async consumer. Rovo can't be invoked from a trigger. |
+| 4 | Rovo agent + action | 📄 deployed OK. ⏳ chat test | — |
+| 5 | `rovo:mcp` | 📄 deployed OK. ⏳ Studio / external client test | — |
+| 6 | Storage | 🧪 **Forge SQL: migration on install OK, insert 34 ms, indexed select 25 ms, `IN (…)` target fan-out OK.** | **Decision: Forge SQL.** |
 
 ---
 
-## 1. Teamwork Graph API — ⏳ (docs 📄)
-- 📄 **Preview**, available to all apps. No EAP form needed for read access.
-- 📄 Backend: `api.asUser().requestTeamworkGraph(query, variables)`. It runs **as user only**, so it works from resolvers and UI but not as-app in triggers. **Big design impact:** trigger-time impact analysis can't use TWG as the app. Options are (a) Jira REST as the app in triggers, with TWG only where a user is present, or (b) checking whether `asApp()` is supported. → measure.
-- 📄 Query language: GraphQL wrapping Cypher. **New apps can't run raw `cypherQuery`.** They must use curated queries or **persisted Cypher queries** registered in TWG Labs Query Builder (teamwork-graph.atlassian.com/query-builder) as an app contributor.
-- 📄 Scopes per object type: `read:graph:issue:jira`, `read:graph:project:jira`, `read:graph:version:jira`, `read:graph:user:atlassian`, `read:graph:team:atlassian`, `read:graph:goal:atlassian`, `read:graph:project:atlassian`. **No JSM customer-organization scope exists.** Customer orgs come from the JSM REST API instead.
-- 📄 A missing scope returns **empty results, not an error**.
-- 📄 **Writing into the graph:** the `graph:connector` module with `@forge/teamwork-graph` (`graph.setObjects`) and scopes `write/read/delete:object:jira`. It must be installed in Jira. Object types are things like `atlassian:document`. → investigate whether a promise can be modelled as one (e.g. a document or work-item type) linked to the issue.
-- 🧪 To measure: echo latency, the raw-cypher error text, whether a persisted query can be created for our app, and the Jira REST fallback traversal.
+## 1. Teamwork Graph
+- 🧪 `api.asApp()` has **no** `requestTeamworkGraph` method ("not available on asApp()"). As documented, it's `asUser()` only, so **it can't run inside product triggers or scheduled triggers**, because no user is present.
+- 📄 GraphQL wraps Cypher. **New apps can't use raw `cypherQuery`.** They need curated queries or persisted queries registered in TWG Labs Query Builder (teamwork-graph.atlassian.com/query-builder) by an app contributor.
+- 📄 Scopes per object type. We request `read:graph:{issue,project,version}:jira` and `read:graph:{user,team,goal,project}:atlassian`. **No JSM customer-organization type/scope exists.**
+- 🧪 JSM orgs via REST (`/rest/servicedeskapi/organization`, needs `manage:servicedesk-customer`): 3 seeded orgs (`atlassian.enterprises`, `Campbell Lake Freight Inc`, `Bancly Inc`).
+- 🧪 Jira REST traversal (parent / fixVersions / issuelinks / assignee / status category) works as the app: 200 OK.
+- 📄 **Writing into the graph:** the `graph:connector` module with `@forge/teamwork-graph` `graph.setObjects`, scopes `write/read/delete:object:jira`. → Phase 4: model each promise as a graph object linked to its issue and customer.
+- ⏳ **Needs you:** one click of *Teamwork Graph* on the runner page, to record the `asUser` echo result and the actual raw-Cypher error.
 
-## 2. Triggers — ⏳ (docs 📄)
-- 📄 `avi:jira:commented:issue` fires on comment **create and edit**. `avi:jira:deleted:comment` also exists.
-- 📄 `avi:jira:updated:issue` changelog has `fromString`/`toString` for `fixVersions`, `duedate`, `status`, `resolution`, `IssueParentAssociation`.
-- 📄 Version events: `avi:jira:{created,updated,released,unreleased,moved,merged,deleted}:version`.
-- 📄 Events may take **up to 3 minutes** to arrive.
-- 📄 Scheduled triggers: `fiveMinute | hour | day | week`. A `fiveMinute` re-check is possible, which also gives a polling fallback for the demo.
-- 🧪 To measure: real delivery latency (`receivedAt` − `timestamp`), whether JSM public vs internal comments are distinguishable in the payload (`jsdPublic` / `visibility`), and Goals target-date events (none found in the Jira events reference).
+**Architecture:** `GraphPort` gets two adapters. `JiraRestGraph` (asApp) serves triggers and the scheduled re-check. `TeamworkGraph` (asUser) serves UI, Rovo and MCP. Where a user is present we prefer TWG, because it reaches goals, teams and projects across products. In triggers, the impact query is bounded: changed issue → children via `parent = KEY` JQL → promises `WHERE target_key IN (…)`.
 
-## 3. AI extraction — ⏳ (docs 📄)
-- 📄 `@forge/llm` is GA and billed per token, with no free quota. Structured output goes through a **forced tool call**, since there's no `response_format`. Models: `claude-haiku-5-5`, `claude-sonnet-5-5`, … (Haiku/Sonnet 5.x reject `temperature`).
-- 📄 Rovo agents are user-invoked, and the docs show no way to invoke one programmatically from a trigger. → Forge LLM is the only trigger-time path.
-- 🧪 To measure: latency and token usage for one comment (Haiku vs Sonnet), and cost per comment.
+## 2. Triggers (🧪 recorded payloads)
+| Action (as app) | Event received | Latency |
+|---|---|---|
+| add comment | `avi:jira:commented:issue` | 3.4 s (first, cold start) |
+| edit comment | `avi:jira:commented:issue` **and** `avi:jira:updated:issue` (changelog field `Comment`) | 0.6 / 0.5 s |
+| set fix version | `updated:issue`, changelog `Fix Version: → Alpha` | 0.8 s |
+| change fix version | changelog: two items, `→ Beta` added and `Alpha →` removed | 0.7 s |
+| set due date | changelog `duedate: → 2026-12-18 00:00:00.0` | 0.5 s |
+| move to Done | changelog `resolution: → Done`, `status: To Do → Done` (+ `associatedStatuses`) | 0.5 s |
+| create version | `avi:jira:created:version` `{id,name,releaseDate,released}` | 0.6 s |
+| change release date | `avi:jira:updated:version` | 0.3 s |
+| release version | `updated:version` **and** `released:version` | 0.5 s |
+| delete comment | `avi:jira:deleted:comment` | 0.4 s |
 
-## 4. Rovo agent + action — ⏳
-- 📄 `rovo:agent` (`prompt`, `conversationStarters`, `actions`, `skills`, `followUpPrompt`) and `action` (`actionVerb` GET/CREATE/UPDATE/DELETE/TRIGGER, `inputs` typed string/integer/number/boolean).
-- 🧪 To measure: the agent appears in Rovo Chat and its action reads SQL rows.
+Payload notes (they change the code):
+- **Changelog items *omit* `fromString`/`toString` keys when they are null.** Reading `item.toString` then returns the built-in `Object.prototype.toString`. → Always read `Object.hasOwn(item,'toString') ? item.toString : null`.
+- A fix-version change shows up as **separate add and remove items**, not one `from → to` item. → Reconstruct before/after sets from the item list.
+- Comment events carry **`comment.jsdPublic`** (true/false). → Public JSM replies vs internal notes are distinguishable directly from the payload.
+- Every payload has `selfGenerated`, `atlassianId`, `timestamp`, `context`, `contextToken`, `permissions`.
+- Releasing a version emits both `updated` and `released` → handlers must be **idempotent**.
+- Goals/Atlassian-project target-date events: none in the Jira events reference → goals only via TWG (user-present), or cut (it's 2nd in the cut order).
+- 📄 Scheduled triggers: `fiveMinute | hour | day | week`. The hourly probe trigger is deployed (first run ≈5 min after deploy).
 
-## 5. `rovo:mcp` — ⏳
-- 📄 Preview. `tools` = action keys. External endpoint: `https://mcp.atlassian.com/forge/<appId>`, OAuth 2.1. An admin enables it under *admin.atlassian.com → Apps → Sites → Connected apps → app → tools*. `app.rovo` metadata is required from 2027-01-05 (already in the probe).
-- 🧪 To measure: the tool appears in Rovo Studio and is callable from Claude Code via `claude mcp add --transport http`.
+## 3. AI extraction (🧪)
+Input: *"…The export bug is fixed in the 3.2 release, and we'll have the SSO workaround to you by Friday. We'll also look into the dashboard slowness."*
+- `claude-haiku-5-5` with a forced tool call `record_promises`: finish `tool_use`, valid JSON, **1,480 ms**, **807 in / 269 out tokens**.
+- Pricing (📄 Nov 2026): Haiku 5.5 = $0.50 per 1M input, $2.50 per 1M output → **$0.0011 per candidate comment**, ≈ **$1.07 per 1,000 candidates**. With a pre-filter pass rate of ~10%, that's **≈ $0.11 per 1,000 comments**. No free LLM quota.
+- **Quality, and why the design matters:** the model returned **three** promises, including *"We'll also look into the dashboard slowness"* (conf 0.6), which is a classic non-promise with no time or version. It also misused `promisedByRaw` (returned `"we"`). The deterministic pre-filter (needs commitment language **and** a time/version expression) and verifier drop this. Prompt v1 must define the fields precisely.
+- Rovo: agents are user-invoked, and there's no programmatic invocation from a trigger. 📄 Rovo credits bill the customer org, not us, so Rovo is a good fit for the *interactive* surfaces (agent Q&A, drafting on request).
+- **Decision:** Forge LLM (Haiku 5.5) in an **async consumer**, forced-tool JSON, cached by `commentId + textHash`. REPLAY fixtures for CI/judges.
 
-## 6. Storage — ⏳ (docs 📄, provisional decision: **Forge SQL**)
-- 📄 MySQL engine with secondary indexes. Limits: 128 MiB in dev, 1 GiB in prod, 150 DML/s, SELECT timeout 5 s, no foreign keys. Adding the module is a **major version bump**.
-- Why SQL over KVS: our screens filter by customer × state × owner × due window and sort by urgency. Impact fan-out needs `WHERE target_key IN (…)`. KVS would need hand-maintained secondary indexes for each of these.
-- 🧪 To measure: insert and select latency, and migration on install.
+## 4. Rovo agent + action
+- Deployed `rovo:agent` "Nexura Probe" with action `probe-list-promises` (reads SQL). Lint and deploy OK.
+- ⏳ **Needs you:** in Rovo Chat → Agents → *Nexura Probe*, ask "What promises are in the ledger?" It should return the one Acme Health row.
+
+## 5. `rovo:mcp`
+- Deployed `rovo:mcp` "Nexura Probe MCP" exposing `probe-list-promises`, with `app.rovo` metadata present.
+- ⏳ **Needs you (admin UI):** check that the tool appears in Rovo Studio. Then admin.atlassian.com → Apps → Sites → one-atlas-vvvj → Connected apps → nexura-probe → enable tools. After that, I connect Claude Code to `https://mcp.atlassian.com/forge/f59e3f0b-bdff-4a21-b6a4-d52b3e648822` (OAuth in browser).
+
+## 6. Storage — decision: Forge SQL (🧪)
+- Migration runs on the `avi:forge:installed:app` / `upgraded:app` trigger. `migrationRunner` is idempotent and the second run was a no-op.
+- Insert **34 ms**. Select by `(customer_org, state)` with ORDER BY **25 ms**. `WHERE target_key IN (?,?,?)` works.
+- Why not KVS: every screen is a multi-filter, sorted query (customer × state × owner × due window), and impact fan-out is `target IN (…)`. In KVS each of those is a hand-maintained index.
+- Limits to respect: 128 MiB dev / 1 GiB prod, SELECT 5 s timeout, no FKs, one statement per query. Adding `sql` (like `llm`) is a **major version bump**, so add both before Marketplace submission.
+
+## Other platform findings
+- 🧪 **`timeoutSeconds` is only allowed on consumer and scheduledTrigger functions** (lint error otherwise). → Long work goes through queues.
+- 🧪 **Web triggers make the app lose "Runs on Atlassian" eligibility** (lint: "RoA trust signal loss"). → **The production Nexura app must not use web triggers**, so it keeps the RoA badge (a Marketplace trust signal). The driver lives in the probe only.
+- 🧪 `"type": "module"` in `package.json` breaks the default import of `@forge/resolver` in the Forge bundler. Leave it unset.
+- 🧪 The new `/rest/api/3/search/jql` rejects unbounded JQL (400) and needs a restriction such as `project = X`.
+- Demo site has a **`customer_service` project "TALLY – Tally Customer Service"** alongside **"TD – Tally Dev"** (software), plus 11 JSM service desks. → good support ↔ product pairing for the seeded demo.
+- Probe side effects on demo data: PLAT-1 got fix version *Beta* and due date 2026-12-18 (status reset to To Do). A released version "Nexura Probe 0.1" was created in PLAT. Harmless, and cleaned up by the seeder's `--reset` later.

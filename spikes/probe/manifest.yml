@@ -21,14 +21,16 @@ modules:
       events:
         - avi:jira:commented:issue
         - avi:jira:deleted:comment
+      # probe only: receive app-caused events so the headless driver can exercise triggers
       filter:
-        ignoreSelf: true
+        ignoreSelf: false
     - key: probe-on-issue-updated
       function: logEvent
       events:
         - avi:jira:updated:issue
+      # probe only: receive app-caused events so the headless driver can exercise triggers
       filter:
-        ignoreSelf: true
+        ignoreSelf: false
     - key: probe-on-version
       function: logEvent
       events:
@@ -92,6 +94,13 @@ modules:
       tools:
         - probe-list-promises
 
+  # ---- headless driver (CLI-callable, secret-guarded) ----
+  webtrigger:
+    - key: probe-drive
+      function: drive
+      response:
+        type: dynamic
+
   # ---- Spike 1/3/6 runner page (resolvers run asUser for Teamwork Graph) ----
   jira:globalPage:
     - key: probe-page
@@ -112,6 +121,8 @@ modules:
       handler: index.listPromises
     - key: resolver
       handler: index.resolver
+    - key: drive
+      handler: drive.drive
 
 resources:
   - key: probe-ui
@@ -121,6 +132,7 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - manage:jira-project
     - read:jira-user
     - read:servicedesk-request
     - manage:servicedesk-customer

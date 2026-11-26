@@ -138,10 +138,13 @@ async function llmProbe(model = 'claude-haiku-5-5') {
 }
 
 // ---------------- Spike 1: Teamwork Graph ----------------
-async function twg(query, variables = {}) {
+// Try both principals: asUser (documented) and asApp (needed for trigger-time impact analysis).
+async function twg(principal, query, variables = {}) {
   const t0 = Date.now();
   try {
-    const res = await api.asUser().requestTeamworkGraph(query, variables);
+    const client = principal === 'app' ? api.asApp() : api.asUser();
+    if (typeof client.requestTeamworkGraph !== 'function') return { error: `requestTeamworkGraph not available on as${principal}()` };
+    const res = await client.requestTeamworkGraph(query, variables);
     const body = typeof res?.json === 'function' ? await res.json() : res;
     return { ms: Date.now() - t0, status: res?.status, body };
   } catch (e) {
@@ -149,17 +152,22 @@ async function twg(query, variables = {}) {
   }
 }
 
-async function twgProbe(issueKey) {
+async function twgProbe(issueKey, asApp = false) {
+  const principals = asApp ? ['app'] : ['user', 'app'];
   const out = {};
-  out.echo = await twg('query probeEcho { echo(myString: "Hello Nexura") }');
-  // Raw cypher is documented as unavailable to new apps — confirm the actual error so SPIKES.md is factual.
-  out.rawCypher = await twg(
-    `query probeRaw($q: String!) { cypherQuery(query: $q, first: 5) { edges { node { __typename } } } }`,
-    { q: 'MATCH (n:JiraWorkItem) RETURN n LIMIT 1' },
-  );
+  for (const p of principals) {
+    out[`echo_${p}`] = await twg(p, 'query probeEcho { echo(myString: "Hello Nexura") }');
+    // Raw cypher is documented as unavailable to new apps: record the actual error.
+    out[`rawCypher_${p}`] = await twg(
+      p,
+      'query probeRaw($q: String!) { cypherQuery(query: $q, first: 5) { edges { node { __typename } } } }',
+      { q: 'MATCH (n:JiraWorkItem) RETURN n LIMIT 1' },
+    );
+  }
   // Jira REST baseline for the same traversal (GraphPort fallback).
   if (issueKey) {
-    const r = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=parent,fixVersions,issuelinks,assignee,duedate,status,resolution`);
+    const client = asApp ? api.asApp() : api.asUser();
+    const r = await client.requestJira(route`/rest/api/3/issue/${issueKey}?fields=parent,fixVersions,issuelinks,assignee,duedate,status,resolution`);
     const j = await r.json();
     out.jiraRest = {
       status: r.status,
@@ -169,7 +177,7 @@ async function twgProbe(issueKey) {
       assignee: j.fields?.assignee?.accountId,
       issueStatusCategory: j.fields?.status?.statusCategory?.key,
     };
-    const orgs = await api.asUser().requestJira(route`/rest/servicedeskapi/organization?limit=10`, { headers: { 'X-ExperimentalApi': 'opt-in' } });
+    const orgs = await client.requestJira(route`/rest/servicedeskapi/organization?limit=10`, { headers: { 'X-ExperimentalApi': 'opt-in' } });
     out.jsmOrgs = { status: orgs.status, body: await orgs.json().catch(() => null) };
   }
   return out;
@@ -190,17 +198,18 @@ export async function listPromises(payload) {
 }
 
 // ---------------- runner resolver ----------------
-const r = new Resolver();
-r.define('run', async ({ payload }) => {
+export async function runProbe(which, payload = {}) {
   const results = {};
-  const which = payload?.which ?? 'all';
   const wrap = async (name, fn) => {
     try { results[name] = await fn(); } catch (e) { results[name] = { error: String(e) }; }
     log(name, results[name]);
   };
   if (which === 'all' || which === 'sql') await wrap('sql', sqlProbe);
-  if (which === 'all' || which === 'llm') await wrap('llm', () => llmProbe(payload?.model));
-  if (which === 'all' || which === 'twg') await wrap('twg', () => twgProbe(payload?.issueKey));
+  if (which === 'all' || which === 'llm') await wrap('llm', () => llmProbe(payload.model));
+  if (which === 'all' || which === 'twg') await wrap('twg', () => twgProbe(payload.issueKey, payload.asApp));
   return results;
-});
+}
+
+const r = new Resolver();
+r.define('run', async ({ payload }) => runProbe(payload?.which ?? 'all', payload ?? {}));
 export const resolver = r.getDefinitions();
