@@ -9,6 +9,7 @@
 | Dev site expiry | **2027-02-24** |
 | Developer Space | `nexura-space` |
 | Nexura app | `nexura` `ca4be5b9-3225-4f7e-8956-84e364a814dc`, installed in Jira (development), Runs-on-Atlassian eligible. Page: https://one-atlas-vvvj.atlassian.net/jira/apps/ca4be5b9-3225-4f7e-8956-84e364a814dc/3577f7bb-f7e2-4a1b-8c56-9e81caff654f |
+| Installation link | Sharing with anyone (Jira). See README "Install". Regenerate after each production deploy if the console asks. |
 | Probe app | `nexura-probe` `f59e3f0b-bdff-4a21-b6a4-d52b3e648822`, installed in Jira (development) |
 | Forge from Claude's shell | works in **PowerShell** (not Git Bash) after `forge login` in the VS Code terminal |
 
@@ -35,6 +36,8 @@
 - 2026-11-26: **UI**: Nexura page (inbox/customers/activity/settings), "Why?" graph (UI Kit Modal + <Frame> Custom UI; bridge Modal is Custom-UI-only). Verified by the user on the site, including sending an update (ENGS-34).
 - 2026-11-26: **Nexura speaks in Jira** (verified live): internal notes on support tickets (recorded / broken with recommended actions / at risk / back on track / ask-for-missing / broken-at-birth coach) and a PM impact comment on the changed epic; idempotent (hashed KVS keys), per-kind settings.
 - 2026-11-26: **Rovo**: Nexura agent (prompt file, starters, icon), 6 actions (list, customer ledger, check-before-reply, deterministic what-if, stats, draft), promise-keeper rovo:skill, rovo:mcp server. Actions only return tickets the user can see. 239 tests.
+
+- 2026-11-26: Items 3/6/8/5: follow-up "Now tracking" after a link (verified live), @Nexura / assign-to-Nexura promise review, one-click demo scenario in Settings, "Promises" issue-context badge, JQL property (nexuraBroken etc.), Teamwork Graph persisted queries in the Why? graph (registration script pending user run), weekly personal data reporting + PRIVACY.md. Production deployed; sharing enabled.
 
 ## Next
 - User checks: notes on ENGS-30/31/32 + PM comment on PLAT-33510; Rovo Nexura agent; Studio "Work items" surface for the agent.
