@@ -13,7 +13,7 @@ Legend: 🧪 measured on the dev site (2026-11-26) · 📄 from docs · ⏳ need
 | 2 | Triggers | 🧪 **All needed events fire. Delivery latency 0.3–3.4 s (median ≈0.5 s)** across 13 events. | The hero "within seconds" moment is real. Polling is only a fallback. |
 | 3 | AI extraction | 🧪 Forge LLM `claude-haiku-5-5` with a forced tool call: **1.48 s, 807 in / 269 out tokens ≈ $0.0011 per candidate comment.** | Use Forge LLM in an async consumer. Rovo can't be invoked from a trigger. |
 | 4 | Rovo agent + action | 🧪 **Works.** Rovo Chat → *Nexura Probe* agent → `probe-list-promises` action → Forge SQL. It quoted the stored row exactly. | Agent answers only from action data, as designed. |
-| 5 | `rovo:mcp` | 🧪 deployed. **Rovo Studio lists the agent and the tool "List probe promises"** (Agents → Nexura Probe → Tools). ⏳ external-client toggle in admin | Same `action` modules serve agent and MCP. |
+| 5 | `rovo:mcp` | 🧪 deployed. **Rovo Studio lists the agent and the tool "List probe promises"** (Agents → Nexura Probe → Tools). 🧪 Admin toggle confirmed: *Connected apps → nexura-probe → Tools → "Expose tools to MCP-compatible apps"* (off by default). | Same `action` modules serve agent and MCP. |
 | 6 | Storage | 🧪 **Forge SQL: migration on install OK, insert 34 ms, indexed select 25 ms, `IN (…)` target fan-out OK.** | **Decision: Forge SQL.** |
 
 ---
@@ -68,7 +68,7 @@ Input: *"…The export bug is fixed in the 3.2 release, and we'll have the SSO w
 ## 5. `rovo:mcp`
 - Deployed `rovo:mcp` "Nexura Probe MCP" exposing `probe-list-promises`, with `app.rovo` metadata present.
 - 🧪 Rovo Studio: agent page shows "Rovo Agent by nexura-probe", Knowledge: "Forge agents built with code don't use typical knowledge sources", Tools: *List probe promises*, starters as in the manifest.
-- ⏳ **Needs you (admin UI):** check that the external MCP toggle exists. Then admin.atlassian.com → Apps → Sites → one-atlas-vvvj → Connected apps → nexura-probe → enable tools. After that, I connect Claude Code to `https://mcp.atlassian.com/forge/f59e3f0b-bdff-4a21-b6a4-d52b3e648822` (OAuth in browser).
+- 🧪 admin.atlassian.com → Apps → Sites → one-atlas-vvvj → Connected apps → nexura-probe → **View app details → Tools → "Expose tools to MCP-compatible apps" (Disabled) → Enable tools**. The warning reads: *"Enabling this gives access to perform any action the app is capable of, on behalf of users."* → **Nexura's MCP tools stay read-only** (GET actions), so enabling is low-risk for admins. External-client test is deferred to Phase 4 with the real app. Then admin.atlassian.com → Apps → Sites → one-atlas-vvvj → Connected apps → nexura-probe → enable tools. After that, I connect Claude Code to `https://mcp.atlassian.com/forge/f59e3f0b-bdff-4a21-b6a4-d52b3e648822` (OAuth in browser).
 
 ## 6. Storage — decision: Forge SQL (🧪)
 - Migration runs on the `avi:forge:installed:app` / `upgraded:app` trigger. `migrationRunner` is idempotent and the second run was a no-op.
@@ -77,6 +77,7 @@ Input: *"…The export bug is fixed in the 3.2 release, and we'll have the SSO w
 - Limits to respect: 128 MiB dev / 1 GiB prod, SELECT 5 s timeout, no FKs, one statement per query. Adding `sql` (like `llm`) is a **major version bump**, so add both before Marketplace submission.
 
 ## Other platform findings
+- 🧪 The same admin page has **"Access to Atlassian-hosted AI models" (Enabled, can be disabled by the admin)**. → Nexura must run **rules-only** when LLM access is off: detect the failure, fall back to deterministic extraction, and label promises "possible, confirm?". The page also says 'Some details are hidden because sharing is disabled' → enable distribution in the developer console before judging.
 - 🧪 **`timeoutSeconds` is only allowed on consumer and scheduledTrigger functions** (lint error otherwise). → Long work goes through queues.
 - 🧪 **Web triggers make the app lose "Runs on Atlassian" eligibility** (lint: "RoA trust signal loss"). → **The production Nexura app must not use web triggers**, so it keeps the RoA badge (a Marketplace trust signal). The driver lives in the probe only.
 - 🧪 `"type": "module"` in `package.json` breaks the default import of `@forge/resolver` in the Forge bundler. Leave it unset.
