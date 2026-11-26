@@ -1,14 +1,15 @@
 # Nexura — never break a promise you didn't know you made.
 # Codegeist 2026 · Apps for Business Teams
 app:
-  id: ari:cloud:ecosystem::app/REPLACE-AFTER-REGISTER
+  id: ari:cloud:ecosystem::app/ca4be5b9-3225-4f7e-8956-84e364a814dc
   runtime:
     name: nodejs24.x
     memoryMB: 512
     architecture: arm64
   rovo:
     tag: nexura
-    description: Tracks promises made to customers and flags the ones a plan change just broke
+    description: Tracks promises made to customers and flags the ones a plan change
+      just broke
     keywords:
       - promises
       - customers
