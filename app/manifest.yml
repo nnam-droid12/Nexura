@@ -94,6 +94,154 @@ modules:
       resolver:
         function: resolver
 
+  # ---------------- Rovo: agent, actions (= MCP tools), skill ----------------
+  rovo:agent:
+    - key: nexura-agent
+      name: Nexura
+      description: Remembers every promise made to a customer and tells you which ones a plan change would break, before and after it happens.
+      icon: resource:rovo;nexura-agent.svg
+      prompt: resource:rovo;agent-prompt.md
+      conversationStarters:
+        - What have we promised Acme Health?
+        - Which promises are broken or at risk right now?
+        - What breaks if PLAT-33510 moves to 2027-05-21?
+        - Which customers have the most broken promises?
+      followUpPrompt: Suggest one short, concrete follow-up the user is likely to want next (for example drafting the customer update for a broken promise, or checking another date).
+      actions:
+        - list-promises
+        - customer-promises
+        - check-before-reply
+        - check-plan-change-impact
+        - promise-stats
+        - draft-customer-update
+      skills:
+        - promise-keeper
+
+  rovo:skill:
+    - key: promise-keeper
+      source:
+        dir: skills/promise-keeper
+      dependencies:
+        tools:
+          - check-before-reply
+          - check-plan-change-impact
+          - list-promises
+          - customer-promises
+          - draft-customer-update
+
+  rovo:mcp:
+    - key: nexura-mcp
+      name: Nexura promise keeper
+      tools:
+        - list-promises
+        - customer-promises
+        - check-before-reply
+        - check-plan-change-impact
+        - promise-stats
+
+  action:
+    - key: list-promises
+      name: List customer promises
+      function: actListPromises
+      actionVerb: GET
+      description: Lists promises made to customers from the Nexura ledger, most urgent first (broken, at risk, possible, on track). Filter by state, customer organization, or due window. Each result has the exact quote, promised date, state, reason and ticket link.
+      inputs:
+        state:
+          title: State
+          type: string
+          required: false
+          description: Optional. One of broken, at risk, possible, on track, kept, resolved.
+        customer:
+          title: Customer
+          type: string
+          required: false
+          description: Optional. Customer organization name, e.g. Acme Health.
+        dueWithinDays:
+          title: Due within days
+          type: integer
+          required: false
+          description: Optional. Only promises due within this many days.
+        limit:
+          title: Limit
+          type: integer
+          required: false
+          description: Optional. Maximum results (default 25).
+    - key: customer-promises
+      name: Promises to a customer
+      function: actCustomerPromises
+      actionVerb: GET
+      description: Everything the company has promised one customer organization, with each promise's state history. Use before a customer call or when asked what a customer was told.
+      inputs:
+        customer:
+          title: Customer
+          type: string
+          required: true
+          description: Customer organization name, e.g. Northwind Logistics.
+    - key: check-before-reply
+      name: Check before replying
+      function: actCheckBeforeReply
+      actionVerb: GET
+      description: Before replying to a customer, returns what was already promised on this ticket and to this customer, whether each promise still holds, and what not to repeat.
+      inputs:
+        issueKey:
+          title: Ticket
+          type: string
+          required: false
+          description: Jira issue key, e.g. ENGS-30. Defaults to the ticket in context.
+    - key: check-plan-change-impact
+      name: What breaks if the plan changes
+      function: actPlanImpact
+      actionVerb: GET
+      description: Simulates a plan change with Nexura's deterministic rules and returns which customer promises would break, be at risk or recover. Nothing is changed in Jira. Without a change, lists promises that depend on the issue.
+      inputs:
+        issueKey:
+          title: Epic or work item
+          type: string
+          required: false
+          description: Issue key of the epic or work item being changed, e.g. PLAT-33510. Defaults to the issue in context.
+        newDueDate:
+          title: New due date
+          type: string
+          required: false
+          description: Optional. Proposed due date as YYYY-MM-DD.
+        moveToVersion:
+          title: Move to version
+          type: string
+          required: false
+          description: Optional. Name of the release the work would move to, e.g. 3.4.
+        cancel:
+          title: Cancel the work
+          type: boolean
+          required: false
+          description: Optional. Simulate resolving the work as Won't Do.
+    - key: promise-stats
+      name: Promise reliability statistics
+      function: actPromiseStats
+      actionVerb: GET
+      description: Aggregated promise statistics for charts and insights, grouped by customer, epic, month or owner, plus the median time from a broken promise to the customer being updated.
+      inputs:
+        groupBy:
+          title: Group by
+          type: string
+          required: false
+          description: One of customer (default), epic, month, owner.
+    - key: draft-customer-update
+      name: Draft a customer update
+      function: actDraftCustomerUpdate
+      actionVerb: GET
+      description: Drafts an honest customer update for a broken or at-risk promise using only the evidence (what was said, what changed, the new date if known). It never sends anything; a person reviews and sends it from the ticket.
+      inputs:
+        promiseId:
+          title: Promise id
+          type: string
+          required: true
+          description: The promise id returned by list-promises, customer-promises or check-before-reply.
+        customerName:
+          title: Customer contact name
+          type: string
+          required: false
+          description: Optional first name to greet.
+
   function:
     - key: onComment
       handler: index.onComment
@@ -119,6 +267,18 @@ modules:
       timeoutSeconds: 300
     - key: resolver
       handler: index.resolver
+    - key: actListPromises
+      handler: index.listPromisesAction
+    - key: actCustomerPromises
+      handler: index.customerPromisesAction
+    - key: actCheckBeforeReply
+      handler: index.checkBeforeReplyAction
+    - key: actPlanImpact
+      handler: index.checkPlanChangeImpactAction
+    - key: actPromiseStats
+      handler: index.promiseStatsAction
+    - key: actDraftCustomerUpdate
+      handler: index.draftCustomerUpdateAction
 
 resources:
   - key: panel
@@ -129,6 +289,8 @@ resources:
     path: static/graph
   - key: assets
     path: static/assets
+  - key: rovo
+    path: rovo
 
 permissions:
   scopes:
