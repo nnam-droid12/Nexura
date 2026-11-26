@@ -31,7 +31,15 @@ import { byUrgency, call, DraftModal, fmtWhen, GraphModal, PromiseCard, useLiveR
 interface Customer { name: string; total: number; broken: number; atRisk: number }
 interface Activity { id: number; at: string; kind: string; promise_id: string | null; issue_key: string | null; actor: string | null; summary: string | null }
 interface Stats { comments: number; screenedOut: number; extracted: number; promises: number; inputTokens: number; outputTokens: number }
-interface Settings { watchedProjects: string[]; atRiskDays: number; timeZone: string; aiMode: 'llm' | 'rules'; model: string; excludedAuthors: string[] }
+type Notes = { recorded: boolean; breaks: boolean; pmComments: boolean; coach: boolean; askMissing: boolean };
+interface Settings { watchedProjects: string[]; atRiskDays: number; timeZone: string; aiMode: 'llm' | 'rules'; model: string; excludedAuthors: string[]; notes: Notes }
+const NOTE_LABELS: [keyof Notes, string][] = [
+  ['recorded', 'Internal note when a promise is recorded on a support ticket'],
+  ['breaks', 'Internal note with recommended actions when a promise breaks, is at risk, or recovers'],
+  ['pmComments', 'Comment on the epic or work item whose change broke customer promises'],
+  ['coach', 'Heads-up to the agent when a new promise already conflicts with the plan'],
+  ['askMissing', 'Ask the promise maker for a missing date or work item'],
+];
 type Opt = { label: string; value: string };
 
 const tile = xcss({ padding: 'space.150', borderRadius: 'radius.medium', borderStyle: 'solid', borderWidth: 'border.width', borderColor: 'color.border', minWidth: '140px' });
@@ -327,6 +335,15 @@ function SettingsTab() {
             onChange={(e) => setS({ ...s, aiMode: (e.target.value as 'llm' | 'rules') ?? 'llm' })}
           />
         </Box>
+        <Stack space="space.075">
+          <Label labelFor="notes">What Nexura writes into Jira (notes on support tickets are always internal, never visible to customers)</Label>
+          {NOTE_LABELS.map(([k, label]) => (
+            <Inline key={k} space="space.100" alignBlock="center">
+              <Toggle id={`note-${k}`} isChecked={s.notes?.[k] ?? true} onChange={() => setS({ ...s, notes: { ...s.notes, [k]: !(s.notes?.[k] ?? true) } })} />
+              <Label labelFor={`note-${k}`}>{label}</Label>
+            </Inline>
+          ))}
+        </Stack>
         <ButtonGroup><Button appearance="primary" onClick={save}>Save settings</Button></ButtonGroup>
         <Text size="small">Saving needs Jira administrator permission.</Text>
       </Stack>

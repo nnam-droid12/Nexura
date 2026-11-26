@@ -15,6 +15,8 @@ export interface Settings {
   excludedAuthors: string[];
   /** Slash-date convention for 04/05. */
   dateOrder?: 'DMY' | 'MDY';
+  /** What Nexura writes into Jira (internal notes on support tickets, impact comments for PMs). */
+  notes: { recorded: boolean; breaks: boolean; pmComments: boolean; coach: boolean; askMissing: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,13 +26,14 @@ export const DEFAULT_SETTINGS: Settings = {
   aiMode: 'llm',
   model: 'claude-haiku-5-5',
   excludedAuthors: [],
+  notes: { recorded: true, breaks: true, pmComments: true, coach: true, askMissing: true },
 };
 
 const KEY = 'nexura:settings';
 
 export async function getSettings(): Promise<Settings> {
   const stored = (await kvs.get(KEY)) as Partial<Settings> | undefined;
-  return { ...DEFAULT_SETTINGS, ...(stored ?? {}) };
+  return { ...DEFAULT_SETTINGS, ...(stored ?? {}), notes: { ...DEFAULT_SETTINGS.notes, ...(stored?.notes ?? {}) } };
 }
 
 export function validateSettings(input: Partial<Settings>): Settings {
@@ -48,6 +51,7 @@ export function validateSettings(input: Partial<Settings>): Settings {
     aiMode: s.aiMode === 'rules' ? 'rules' : 'llm',
     model: String(s.model || DEFAULT_SETTINGS.model),
     excludedAuthors: [...new Set((s.excludedAuthors ?? []).map(String).filter(Boolean))],
+    notes: Object.fromEntries(Object.entries(DEFAULT_SETTINGS.notes).map(([k, d]) => [k, typeof (input.notes as Record<string, unknown> | undefined)?.[k] === 'boolean' ? (input.notes as Record<string, boolean>)[k] : d])) as Settings['notes'],
     ...(s.dateOrder === 'DMY' || s.dateOrder === 'MDY' ? { dateOrder: s.dateOrder } : {}),
   };
 }

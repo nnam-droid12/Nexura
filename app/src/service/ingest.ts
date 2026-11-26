@@ -20,6 +20,7 @@ import { getSettings, isWatched } from '../settings';
 import { notifyChanged } from './notify';
 import { ensureSchema } from './schema-guard';
 import { SnapshotCache, snapshotFor } from './snapshot';
+import { speakOnRecord } from './speak';
 
 const ISSUE_KEY = /\b[A-Z][A-Z0-9_]{1,9}-\d+\b/g;
 
@@ -105,6 +106,7 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
   const base = await siteBase();
   const cache = new SnapshotCache();
   const touched = new Set<string>([issueKey]);
+  const recorded: LedgerPromise[] = [];
 
   for (const v of out.promises) {
     const initialReason: StateReason = v.initialState === 'open'
@@ -143,6 +145,7 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
       p = applyEvaluation(p, evaluation, now, 'nexura');
     }
     await upsertPromise(p);
+    recorded.push(p);
     if (p.target.workItemKey) touched.add(p.target.workItemKey);
     await addActivity({
       at: now, kind: 'promise_recorded', promise_id: p.id, issue_key: issueKey, actor: c.authorAccountId,
@@ -164,6 +167,7 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
     output_tokens: out.extraction?.usage?.output_tokens ?? 0,
     processed_at: now,
   });
+  try { await speakOnRecord(recorded, settings); } catch (e) { console.warn(`[nexura] speakOnRecord failed: ${String(e)}`); }
   if (out.extraction?.error) console.warn(`[nexura] extractor degraded to rules: ${out.extraction.error}`);
   if (out.promises.length || prev) await notifyChanged([...touched], 'promises_recorded');
   return {

@@ -10,6 +10,7 @@ import { getSettings } from '../settings';
 import { notifyChanged } from './notify';
 import { ensureSchema } from './schema-guard';
 import { SnapshotCache, snapshotFor } from './snapshot';
+import { speakOnChange, type Transition } from './speak';
 
 export interface ImpactJob {
   selector?: ImpactSelector;
@@ -17,6 +18,8 @@ export interface ImpactJob {
   versionId?: string;
   /** accountId of whoever made the change (event.atlassianId). */
   actor?: string | null;
+  /** The issue that changed (epic/work item), where the PM impact comment goes. */
+  changedIssueKey?: string | null;
   /** Human description of the change, e.g. "fix version 3.2 → 3.4". */
   cause?: string[];
   at?: string;
@@ -24,19 +27,21 @@ export interface ImpactJob {
 
 export interface ImpactResult { checked: number; changed: { id: string; from: string; to: string; reason: string }[] }
 
-async function reevaluate(promises: LedgerPromise[], actor: string, cause: string[] | undefined): Promise<ImpactResult> {
+async function reevaluate(promises: LedgerPromise[], actor: string, cause: string[] | undefined, changedIssueKey?: string | null): Promise<ImpactResult> {
   const settings = await getSettings();
   const now = new Date().toISOString();
   const today = civilInZone(now, settings.timeZone);
   const cache = new SnapshotCache();
   const changed: ImpactResult['changed'] = [];
   const touched = new Set<string>();
+  const transitions: Transition[] = [];
   for (const p of promises) {
     const evaluation = evaluatePromise(p, await snapshotFor(p, cache), today, now, { atRiskDays: settings.atRiskDays });
     // applyEvaluation stamps the actor (the person who changed the plan) on the new evidence.
     const next = applyEvaluation(p, evaluation, now, actor);
     if (next === p) continue;
     await upsertPromise(next);
+    transitions.push({ before: p, after: next });
     changed.push({ id: p.id, from: p.state, to: next.state, reason: next.stateReason.text });
     touched.add(p.sourceIssueKey);
     if (p.target.workItemKey) touched.add(p.target.workItemKey);
@@ -46,6 +51,7 @@ async function reevaluate(promises: LedgerPromise[], actor: string, cause: strin
     });
   }
   if (changed.length) await notifyChanged([...touched], 'states_changed');
+  try { await speakOnChange(transitions, settings, { changedIssueKey: changedIssueKey ?? null, actor, cause: cause ?? [] }); } catch (e) { console.warn(`[nexura] speakOnChange failed: ${String(e)}`); }
   return { checked: promises.length, changed };
 }
 
@@ -58,7 +64,7 @@ export async function runImpact(job: ImpactJob): Promise<ImpactResult> {
     selector.workItemKeys = [...new Set([...selector.workItemKeys, ...(await jira.issuesInVersion(job.versionId))])];
   }
   const promises = await findImpacted(selector);
-  return reevaluate(promises, job.actor ?? 'jira', job.cause);
+  return reevaluate(promises, job.actor ?? 'jira', job.cause, job.changedIssueKey ?? null);
 }
 
 /** Time alone breaks promises: "by Friday" is broken on Saturday even if nothing changed. */

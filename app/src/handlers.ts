@@ -51,7 +51,7 @@ export async function onIssueUpdated(event: JiraEvent): Promise<void> {
     await ensureSchema();
     await setEpicForWorkItem(issueKey, change.parent.to);
   }
-  const job: ImpactJob = { selector: impactOfIssueChange(change), actor: event.atlassianId ?? null, cause: describeIssueChange(change), at: at(event) };
+  const job: ImpactJob = { selector: impactOfIssueChange(change), changedIssueKey: issueKey, actor: event.atlassianId ?? null, cause: describeIssueChange(change), at: at(event) };
   await impact.push({ body: job as unknown as Record<string, unknown> });
 }
 
