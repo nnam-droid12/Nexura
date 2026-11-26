@@ -90,6 +90,24 @@ const STEPS = {
       body: JSON.stringify({ released: true }),
     });
   },
+  async createissue({ project, summary, type }) {
+    return jira(route`/rest/api/3/issue`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { project: { key: project }, summary, issuetype: { name: type || 'Task' } } }),
+    });
+  },
+  async link({ from, to }) {
+    return jira(route`/rest/api/3/issueLink`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key: from }, outwardIssue: { key: to } }),
+    });
+  },
+  async unlink({ from, to }) {
+    const i = await jira(route`/rest/api/3/issue/${from}?fields=issuelinks`);
+    const l = (i.body?.fields?.issuelinks ?? []).find((x) => (x.outwardIssue ?? x.inwardIssue)?.key === to);
+    if (!l) return { status: 404, body: 'no link' };
+    return jira(route`/rest/api/3/issueLink/${l.id}`, { method: 'DELETE' });
+  },
   async sql() { return runProbe('sql', {}); },
   async llm({ model }) { return runProbe('llm', { model }); },
   async twg({ issue }) { return runProbe('twg', { issueKey: issue, asApp: true }); },

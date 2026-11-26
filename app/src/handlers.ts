@@ -14,7 +14,7 @@ const impact = new Queue({ key: 'nexura-impact' });
 const migrate = new Queue({ key: 'nexura-migrate' });
 const teammate = new Queue({ key: 'nexura-teammate' });
 
-type TeammateJob = { kind: 'retarget'; issueIds: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
+type TeammateJob = { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
 
 interface JiraEvent {
   eventType?: string;
@@ -27,6 +27,8 @@ interface JiraEvent {
   version?: { id?: string | number; name?: string };
   mentionedAccountIds?: string[];
   issueLink?: { sourceIssueId?: string | number; destinationIssueId?: string | number };
+  sourceIssueId?: string | number;
+  destinationIssueId?: string | number;
 }
 
 const at = (e: JiraEvent) => (e.timestamp ? new Date(Number(e.timestamp)).toISOString() : new Date().toISOString());
@@ -62,6 +64,11 @@ export async function onIssueUpdated(event: JiraEvent): Promise<void> {
       await teammate.push({ body: job as unknown as Record<string, unknown> });
     }
   }
+  // 3. A link was added on this issue (Jira records it as a 'Link' change): maybe the work item Nexura asked for.
+  if ((event.changelog?.items ?? []).some((i) => ['link', 'issuelinks'].includes(String(i.field ?? i.fieldId ?? '').toLowerCase()))) {
+    const job: TeammateJob = { kind: 'retarget', issueIds: [], issueKeys: [issueKey] };
+    await teammate.push({ body: job as unknown as Record<string, unknown> });
+  }
   const change = normaliseIssueChange(issueKey, event.changelog?.items);
   if (!change.relevant) return;
   if (change.parent) {
@@ -91,7 +98,8 @@ export async function onMention(event: JiraEvent): Promise<void> {
 
 /** 3. A link was added: maybe it is the work item Nexura asked for. */
 export async function onIssueLink(event: JiraEvent): Promise<void> {
-  const ids = [event.issueLink?.sourceIssueId, event.issueLink?.destinationIssueId].filter((x) => x !== undefined && x !== null).map(String);
+  // Recorded payload: sourceIssueId / destinationIssueId at the top level.
+  const ids = [event.sourceIssueId ?? event.issueLink?.sourceIssueId, event.destinationIssueId ?? event.issueLink?.destinationIssueId].filter((x) => x !== undefined && x !== null).map(String);
   if (!ids.length) return;
   const job: TeammateJob = { kind: 'retarget', issueIds: ids };
   await teammate.push({ body: job as unknown as Record<string, unknown> });
@@ -125,7 +133,7 @@ export async function teammateConsumer(event: AsyncEvent): Promise<void> {
     await reviewTicket(job.issueKey, { askedBy: job.askedBy ?? null, ...(job.handBackTo !== undefined ? { handBackTo: job.handBackTo } : {}) });
     console.log(`[nexura] review posted on ${job.issueKey}`);
   } else {
-    const keys = (await Promise.all(job.issueIds.map(issueKeyFromId))).filter((k): k is string => !!k);
+    const keys = [...(job.issueKeys ?? []), ...(await Promise.all(job.issueIds.map(issueKeyFromId))).filter((k): k is string => !!k)];
     const n = await retargetAfterLink(keys);
     console.log(`[nexura] retarget after link ${keys.join(',')}: ${n} promise(s) updated`);
   }
