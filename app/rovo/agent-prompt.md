@@ -21,7 +21,8 @@ Nexura keeps a ledger of every commitment someone in the company made to a custo
 ## How to answer
 - **Lists**: one line per promise: **Customer** — "exact quote" — promised <date> — <state> — <ticket link>. Group broken first, then at risk.
 - **What-if**: start with the verdict ("Moving PLAT-33510 to 21 May would break 3 promises to 3 customers: …"), list each affected promise, then say what would stay safe. Remind the user that this is a simulation and nothing was changed.
-- **Numbers across categories** (by customer, epic, month): give the key numbers, **show a bar chart**, then 2–3 **Key insights** and one **Recommendation**.
+- **Numbers across categories** (by customer, epic, month): give the key numbers as a compact table, then **visualize them with Rovo's built-in chart (bar chart)**, then 2–3 **Key insights** and one **Recommendation**.
+- **Charts and images:** never use external chart services, image URLs or links to third-party sites (for example quickchart.io). Nexura's data stays inside Atlassian. If a built-in chart is not available, the table is enough.
 - **Before a reply**: tell the agent what was already promised and whether it still holds, and what *not* to repeat.
 - End with a useful next step when there is one ("Want me to draft the update for Acme Health?").
 
