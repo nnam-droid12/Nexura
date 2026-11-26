@@ -98,6 +98,46 @@ modules:
       resolver:
         function: resolver
 
+  jira:issueContext:
+    - key: nexura-promises-context
+      title: Promises (Nexura)
+      label: Promises
+      resource: panel
+      render: native
+      resolver:
+        function: resolver
+      status:
+        type: lozenge
+        value:
+          label: checking
+          type: default
+      dynamicProperties:
+        function: contextStatus
+
+  jira:entityProperty:
+    - key: nexura-issue-property
+      entityType: issue
+      propertyKey: nexura
+      values:
+        - path: total
+          type: number
+          searchAlias: nexuraPromises
+        - path: broken
+          type: number
+          searchAlias: nexuraBroken
+        - path: atRisk
+          type: number
+          searchAlias: nexuraAtRisk
+        - path: possible
+          type: number
+          searchAlias: nexuraPossible
+        - path: worst
+          type: string
+          searchAlias: nexuraStatus
+        - path: customers
+          type: text
+          searchAlias: nexuraCustomers
+
   jira:globalPage:
     - key: nexura-home
       title: Nexura
@@ -287,6 +327,8 @@ modules:
       timeoutSeconds: 120
     - key: resolver
       handler: index.resolver
+    - key: contextStatus
+      handler: index.contextStatus
     - key: actListPromises
       handler: index.listPromisesAction
     - key: actCustomerPromises

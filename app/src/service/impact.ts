@@ -45,6 +45,7 @@ async function reevaluate(promises: LedgerPromise[], actor: string, cause: strin
     changed.push({ id: p.id, from: p.state, to: next.state, reason: next.stateReason.text });
     touched.add(p.sourceIssueKey);
     if (p.target.workItemKey) touched.add(p.target.workItemKey);
+    if (p.target.epicKey) touched.add(p.target.epicKey);
     await addActivity({
       at: now, kind: `state_${next.state}`, promise_id: p.id, issue_key: p.sourceIssueKey, actor,
       summary: `${p.customer.orgName ? `${p.customer.orgName}: ` : ''}${p.state.replace('_', ' ')} → ${next.state.replace('_', ' ')}. ${next.stateReason.text}${cause?.length ? ` (change: ${cause.join('; ')})` : ''}`,

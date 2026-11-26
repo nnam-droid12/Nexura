@@ -147,6 +147,7 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
     await upsertPromise(p);
     recorded.push(p);
     if (p.target.workItemKey) touched.add(p.target.workItemKey);
+    if (p.target.epicKey) touched.add(p.target.epicKey);
     await addActivity({
       at: now, kind: 'promise_recorded', promise_id: p.id, issue_key: issueKey, actor: c.authorAccountId,
       summary: `${p.state === 'needs_confirmation' ? 'Possible promise' : 'Promise'} on ${issueKey}: "${p.quote.slice(0, 160)}"${p.state !== 'open' && p.state !== 'needs_confirmation' ? ` (${p.state.replace('_', ' ')}: ${p.stateReason.text})` : ''}`,

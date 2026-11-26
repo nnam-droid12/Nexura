@@ -21,3 +21,4 @@ export {
   promiseStatsAction,
   draftCustomerUpdateAction,
 } from './actions';
+export { contextStatus } from './service/issue-props';
