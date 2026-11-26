@@ -9,10 +9,10 @@ Legend: 🧪 measured on the dev site (2026-11-26) · 📄 from docs · ⏳ need
 
 | # | Question | Answer | Design consequence |
 |---|---|---|---|
-| 1 | Teamwork Graph | 🧪 **`asApp().requestTeamworkGraph` does not exist.** TWG is user-only. 📄 Raw Cypher is blocked for new apps, and persisted queries are needed. ⏳ asUser call. | Triggers do impact analysis through **Jira REST** (`JiraRestGraph` adapter). TWG powers the **user-facing** traversals: graph view, Rovo/MCP actions, the panel. Both sit behind `GraphPort`. |
+| 1 | Teamwork Graph | 🧪 **asUser works** (echo 536 ms). **asApp doesn't exist.** Raw Cypher is refused (`CypherQueryAccessDenied`), so we use **persisted queries via `customQuery`**. Operation names must be `company_operation`. | Triggers do impact analysis through **Jira REST** (`JiraRestGraph` adapter). TWG powers the **user-facing** traversals: graph view, Rovo/MCP actions, the panel. Both sit behind `GraphPort`. |
 | 2 | Triggers | 🧪 **All needed events fire. Delivery latency 0.3–3.4 s (median ≈0.5 s)** across 13 events. | The hero "within seconds" moment is real. Polling is only a fallback. |
 | 3 | AI extraction | 🧪 Forge LLM `claude-haiku-5-5` with a forced tool call: **1.48 s, 807 in / 269 out tokens ≈ $0.0011 per candidate comment.** | Use Forge LLM in an async consumer. Rovo can't be invoked from a trigger. |
-| 4 | Rovo agent + action | 📄 deployed OK. ⏳ chat test | — |
+| 4 | Rovo agent + action | 🧪 **Works.** Rovo Chat → *Nexura Probe* agent → `probe-list-promises` action → Forge SQL. It quoted the stored row exactly. | Agent answers only from action data, as designed. |
 | 5 | `rovo:mcp` | 📄 deployed OK. ⏳ Studio / external client test | — |
 | 6 | Storage | 🧪 **Forge SQL: migration on install OK, insert 34 ms, indexed select 25 ms, `IN (…)` target fan-out OK.** | **Decision: Forge SQL.** |
 
@@ -25,7 +25,8 @@ Legend: 🧪 measured on the dev site (2026-11-26) · 📄 from docs · ⏳ need
 - 🧪 JSM orgs via REST (`/rest/servicedeskapi/organization`, needs `manage:servicedesk-customer`): 3 seeded orgs (`atlassian.enterprises`, `Campbell Lake Freight Inc`, `Bancly Inc`).
 - 🧪 Jira REST traversal (parent / fixVersions / issuelinks / assignee / status category) works as the app: 200 OK.
 - 📄 **Writing into the graph:** the `graph:connector` module with `@forge/teamwork-graph` `graph.setObjects`, scopes `write/read/delete:object:jira`. → Phase 4: model each promise as a graph object linked to its issue and customer.
-- 🧪 `asUser().requestTeamworkGraph` from a UI resolver **works** (HTTP 200, 593 ms / 300 ms). The first attempt was rejected: **every operation must be named `[company]_[operation]`** (company ≥3 chars, operation ≥4, ≤100 total), e.g. `query nexura_echoProbe { … }`. Renamed. ⏳ re-click to record the echo and raw-Cypher responses.
+- 🧪 `asUser().requestTeamworkGraph` from a UI resolver **works** (HTTP 200, 593 ms / 300 ms). The first attempt was rejected: **every operation must be named `[company]_[operation]`** (company ≥3 chars, operation ≥4, ≤100 total), e.g. `query nexura_echoProbe { … }`. Renamed → `echo` returned `"Hello Nexura"` in **536 ms**.
+- 🧪 Raw Cypher as user is refused: `CypherQueryAccessDenied` — *"The cypherQuery field is restricted and not available to this client. Use a persisted query via customQuery instead."* → Phase 4: register persisted queries (promise → issue → epic → version/goal) in TWG Labs Query Builder and call them via `customQuery(queryKey, queryParams)`.
 
 **Architecture:** `GraphPort` gets two adapters. `JiraRestGraph` (asApp) serves triggers and the scheduled re-check. `TeamworkGraph` (asUser) serves UI, Rovo and MCP. Where a user is present we prefer TWG, because it reaches goals, teams and projects across products. In triggers, the impact query is bounded: changed issue → children via `parent = KEY` JQL → promises `WHERE target_key IN (…)`.
 
@@ -62,7 +63,7 @@ Input: *"…The export bug is fixed in the 3.2 release, and we'll have the SSO w
 
 ## 4. Rovo agent + action
 - Deployed `rovo:agent` "Nexura Probe" with action `probe-list-promises` (reads SQL). Lint and deploy OK.
-- ⏳ **Needs you:** in Rovo Chat → Agents → *Nexura Probe*, ask "What promises are in the ledger?" It should return the one Acme Health row.
+- 🧪 Asked *"What promises are in the ledger?"* → the agent returned the single row (quote *"This will ship in Q1."*, Acme Health, SUP-1, open, id). Without selecting the agent, default Rovo searched Confluence/Jira and found nothing. → **In the demo, invoke the Nexura agent explicitly.**
 
 ## 5. `rovo:mcp`
 - Deployed `rovo:mcp` "Nexura Probe MCP" exposing `probe-list-promises`, with `app.rovo` metadata present.
