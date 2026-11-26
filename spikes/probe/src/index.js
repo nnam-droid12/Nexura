@@ -167,7 +167,7 @@ async function twgProbe(issueKey) {
       fixVersions: j.fields?.fixVersions?.map((v) => ({ id: v.id, name: v.name, releaseDate: v.releaseDate })),
       links: j.fields?.issuelinks?.map((l) => ({ type: l.type?.name, in: l.inwardIssue?.key, out: l.outwardIssue?.key })),
       assignee: j.fields?.assignee?.accountId,
-      status: j.fields?.status?.statusCategory?.key,
+      issueStatusCategory: j.fields?.status?.statusCategory?.key,
     };
     const orgs = await api.asUser().requestJira(route`/rest/servicedeskapi/organization?limit=10`, { headers: { 'X-ExperimentalApi': 'opt-in' } });
     out.jsmOrgs = { status: orgs.status, body: await orgs.json().catch(() => null) };

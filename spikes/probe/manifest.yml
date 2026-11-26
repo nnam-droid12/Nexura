@@ -1,7 +1,7 @@
 # Nexura Phase-1 probe — throwaway. One app exercising every module we depend on,
 # so a single register/deploy/install answers all six spike questions.
 app:
-  id: ari:cloud:ecosystem::app/REPLACE-WITH-forge-register
+  id: ari:cloud:ecosystem::app/f59e3f0b-bdff-4a21-b6a4-d52b3e648822
   runtime:
     name: nodejs24.x
     memoryMB: 256
@@ -108,12 +108,10 @@ modules:
       handler: index.logScheduled
     - key: migrate
       handler: index.migrate
-      timeoutSeconds: 120
     - key: listPromises
       handler: index.listPromises
     - key: resolver
       handler: index.resolver
-      timeoutSeconds: 60
 
 resources:
   - key: probe-ui
@@ -125,6 +123,7 @@ permissions:
     - write:jira-work
     - read:jira-user
     - read:servicedesk-request
+    - manage:servicedesk-customer
     - read:graph:issue:jira
     - read:graph:project:jira
     - read:graph:version:jira
