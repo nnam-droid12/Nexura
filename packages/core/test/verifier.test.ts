@@ -73,14 +73,24 @@ describe('deadline is decided by code, not the model', () => {
     const r = verifyCandidate(input({ candidate: { quote: 'we’ll have the SSO workaround to you by Friday', promisedByRaw: 'by Monday' } }));
     expect(r.promisedBy?.date).toBe('2026-11-27');
   });
+  it('ignores a promisedByRaw that is not a time expression (e.g. "we")', () => {
+    const r = verifyCandidate(input({ candidate: { quote: 'we’ll have the SSO workaround to you by Friday', promisedByRaw: 'we' } }));
+    expect(r.verdict).toBe('accept');
+    expect(r.promisedBy).toMatchObject({ date: '2026-11-27', raw: 'by Friday' });
+  });
   it('ignores the model-proposed kind', () => {
     const r = verifyCandidate(input({ candidate: { kind: 'quarter' } }));
     expect(r.promiseKind).toBe('version');
   });
-  it('unparseable deadline → needs confirmation, never a guess', () => {
+  it('no time or version at all → rejected (not trackable)', () => {
     const r = verifyCandidate(input({ candidate: { quote: "We'll also look into the dashboard slowness" } }));
-    expect(r.verdict).toBe('confirm');
+    expect(r.verdict).toBe('reject');
     expect(r.reasons).toContain('date_no_expression');
+  });
+  it('vague deadline → needs confirmation, never a guess', () => {
+    const r = verifyCandidate(input({ text: 'We will ship the fix soon.', candidate: { quote: 'We will ship the fix soon' } }));
+    expect(r.verdict).toBe('confirm');
+    expect(r.reasons).toContain('date_vague');
     expect(r.promisedBy?.date).toBeUndefined();
   });
   it('unknown version → needs confirmation', () => {

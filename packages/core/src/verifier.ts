@@ -118,11 +118,17 @@ export function verifyCandidate(input: VerifyInput): VerifiedCandidate {
     projectKey: input.issue.projectKey,
     ...(input.dateOrder ? { dateOrder: input.dateOrder } : {}),
   };
-  const rawInQuote = candidate.promisedByRaw && locateQuote(quote, candidate.promisedByRaw) ? candidate.promisedByRaw : undefined;
+  // The model's raw span is trusted only if it is inside the quote AND is itself a time/version expression.
+  const rawInQuote =
+    candidate.promisedByRaw && locateQuote(quote, candidate.promisedByRaw) && findTemporalExpressions(candidate.promisedByRaw).length > 0
+      ? candidate.promisedByRaw
+      : undefined;
   const spans = findTemporalExpressions(quote);
   const raw = rawInQuote ?? (spans.length ? spans.map((s) => s.raw).join(' / ') : quote);
   const resolution = resolveTemporal(rawInQuote ?? quote, ctx);
   const promisedBy = toPromisedBy(raw, resolution);
+  // No time or version anywhere in the quote: not a trackable promise (mirrors the pre-filter rule).
+  if (!resolution.ok && resolution.reason === 'no_expression') return reject('date_no_expression');
   if (!resolution.ok) reasons.push(`date_${resolution.reason}`);
 
   // 4. Language checks (code, not model): conditional / hedged / negated.

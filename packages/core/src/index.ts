@@ -5,3 +5,5 @@ export * from './temporal.js';
 export * from './prefilter.js';
 export * from './verifier.js';
 export * from './stateMachine.js';
+export * from './extractor.js';
+export * from './pipeline.js';
