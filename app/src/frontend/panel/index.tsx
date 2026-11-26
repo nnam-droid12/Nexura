@@ -29,14 +29,19 @@ import { invoke, realtime } from '@forge/bridge';
 import type { PromiseView } from '../../resolvers/view';
 
 const CHANNEL = 'nexura-ledger';
+
+/** Typed resolver call. */
+async function call<T>(name: string, payload?: Record<string, unknown>): Promise<T> {
+  return (await invoke(name, payload)) as unknown as T;
+}
 const ORDER: Record<string, number> = { broken: 0, at_risk: 1, needs_confirmation: 2, open: 3, kept: 4, resolved: 5, dismissed: 6 };
 const APPEARANCE: Record<string, 'removed' | 'moved' | 'new' | 'inprogress' | 'success' | 'default'> = {
   broken: 'removed', at_risk: 'moved', needs_confirmation: 'new', open: 'inprogress', kept: 'success', resolved: 'success', dismissed: 'default',
 };
 
-const card = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150' });
-const brokenCard = xcss({ borderColor: 'color.border.danger', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'border.radius', padding: 'space.150', backgroundColor: 'color.background.danger' });
-const quoteBox = xcss({ borderLeftColor: 'color.border.brand', borderLeftStyle: 'solid', borderLeftWidth: 'border.width.indicator', paddingLeft: 'space.100' });
+const card = xcss({ borderColor: 'color.border', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.medium', padding: 'space.150' });
+const brokenCard = xcss({ borderColor: 'color.border.danger', borderStyle: 'solid', borderWidth: 'border.width', borderRadius: 'radius.medium', padding: 'space.150', backgroundColor: 'color.background.danger' });
+const quoteBox = xcss({ borderLeftColor: 'color.border.brand', borderLeftStyle: 'solid', borderLeftWidth: 'border.width.selected', paddingLeft: 'space.100' });
 
 const fmtDate = (d: string | null) => {
   if (!d) return null;
@@ -119,7 +124,7 @@ function App() {
   const load = useCallback(async () => {
     if (!issueKey) return;
     try {
-      const d = await invoke<PanelData>('issue.promises', { issueKey });
+      const d = await call<PanelData>('issue.promises', { issueKey });
       latest.current = d.latestActivity;
       setData(d);
       setError(null);
@@ -140,7 +145,7 @@ function App() {
     }).then((s: { unsubscribe: () => void }) => { sub = s; }).catch(() => undefined);
     const t = setInterval(async () => {
       try {
-        const r = await invoke<{ latest: number }>('activity.since', { id: latest.current });
+        const r = await call<{ latest: number }>('activity.since', { id: latest.current });
         if (r.latest > latest.current) void load();
       } catch { /* ignore */ }
     }, 20000);
@@ -149,13 +154,13 @@ function App() {
 
   const act = async (id: string, action: string) => {
     setBusy(true);
-    try { await invoke('promise.act', { id, action }); await load(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
+    try { await call('promise.act', { id, action }); await load(); } catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
 
   const openDraft = async (p: PromiseView) => {
     setBusy(true);
     try {
-      const d = await invoke<{ body: string; quote: string }>('promise.draft', { id: p.id });
+      const d = await call<{ body: string; quote: string }>('promise.draft', { id: p.id });
       setDraft({ promise: p, body: d.body, quote: d.quote, confirmed: false, unverified: [], sending: false });
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
   };
@@ -164,7 +169,7 @@ function App() {
     if (!draft) return;
     setDraft({ ...draft, sending: true, error: undefined });
     try {
-      const r = await invoke<{ sent: boolean; unverified?: string[] }>('promise.send', { id: draft.promise.id, body: draft.body, confirmed: draft.confirmed, acknowledgeUnverified });
+      const r = await call<{ sent: boolean; unverified?: string[] }>('promise.send', { id: draft.promise.id, body: draft.body, confirmed: draft.confirmed, acknowledgeUnverified });
       if (!r.sent) { setDraft({ ...draft, sending: false, unverified: r.unverified ?? [] }); return; }
       setDraft(null);
       setNote(`Update posted to ${draft.promise.sourceIssueKey}. The promise is marked “Customer updated”.`);
@@ -177,7 +182,7 @@ function App() {
   const scan = async () => {
     setBusy(true);
     try {
-      const r = await invoke<{ scanned: number; promises: number }>('issue.scan', { issueKey });
+      const r = await call<{ scanned: number; promises: number }>('issue.scan', { issueKey });
       setNote(`Scanned ${r.scanned} comment${r.scanned === 1 ? '' : 's'}; ${r.promises} promise${r.promises === 1 ? '' : 's'} found.`);
       await load();
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
@@ -186,7 +191,7 @@ function App() {
   const recheck = async () => {
     setBusy(true);
     try {
-      const r = await invoke<{ checked: number; changed: unknown[] }>('issue.recheck', { issueKey });
+      const r = await call<{ checked: number; changed: unknown[] }>('issue.recheck', { issueKey });
       setNote(`Re-checked ${r.checked} promise${r.checked === 1 ? '' : 's'} against the current plan; ${r.changed.length} changed.`);
       await load();
     } catch (e) { setError(String(e)); } finally { setBusy(false); }
@@ -235,7 +240,7 @@ function App() {
             <ModalBody>
               <Stack space="space.150">
                 <Text>Nexura drafted this from the evidence. Edit it as you like. It is posted only when you send it{draft.promise.sourceType === 'jsm_reply' ? ' as a public reply' : ''} on {draft.promise.sourceIssueKey}.</Text>
-                <TextArea value={draft.body} onChange={(e: { target: { value: string } }) => setDraft({ ...draft, body: e.target.value, unverified: [] })} resize="vertical" minimumRows={10} />
+                <TextArea value={draft.body} onChange={(e) => setDraft({ ...draft, body: String(e.target.value ?? ''), unverified: [] })} resize="vertical" minimumRows={10} />
                 {draft.unverified.length > 0 && (
                   <SectionMessage appearance="warning" title="Not backed by the evidence">
                     <Text>These dates or versions are not in the plan Nexura can see: {draft.unverified.join(', ')}. Check them before sending.</Text>
@@ -244,7 +249,7 @@ function App() {
                 {draft.error && <SectionMessage appearance="error"><Text>{draft.error}</Text></SectionMessage>}
                 <Checkbox
                   isChecked={draft.confirmed}
-                  onChange={(e: { target: { checked: boolean } }) => setDraft({ ...draft, confirmed: e.target.checked })}
+                  onChange={(e) => setDraft({ ...draft, confirmed: !!e.target.checked })}
                   label="I have reviewed this update and want to send it to the customer"
                 />
               </Stack>
