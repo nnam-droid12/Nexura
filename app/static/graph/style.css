@@ -36,6 +36,7 @@ svg { display: block; min-width: 900px; }
 .node rect { fill: var(--raised); stroke: var(--border); stroke-width: 1.5; }
 .node.promise rect { stroke: var(--brand); stroke-width: 2; }
 .node.customer rect { fill: var(--info-bg); }
+.node.goal rect { fill: var(--ds-background-discovery, #f3f0ff); stroke: var(--ds-border-discovery, #8270db); }
 .node.change rect { fill: var(--danger-bg); stroke: var(--danger); stroke-dasharray: 5 3; }
 .node.changed:not(.change) rect { stroke: var(--danger); stroke-width: 2.5; animation: alarm 1.2s ease-in-out 0.8s 4; }
 .node.st-broken.promise rect, .node.sibling.st-broken rect { fill: var(--danger-bg); stroke: var(--danger); }

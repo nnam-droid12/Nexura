@@ -14,7 +14,7 @@ const GAP_Y = 34;
 const dl = (seconds: number) => `dl-${Math.min(80, Math.round(seconds * 20))}`;
 
 const KIND_LABEL: Record<GraphNode['kind'], string> = {
-  customer: 'Customer', promise: 'Promise', ticket: 'Support ticket', work: 'Work item', epic: 'Epic', version: 'Release', change: 'Plan change', sibling: 'Also affected',
+  customer: 'Customer', promise: 'Promise', ticket: 'Support ticket', work: 'Work item', epic: 'Epic', version: 'Release', goal: 'Company goal', change: 'Plan change', sibling: 'Also affected',
 };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text?: string) => {
@@ -43,8 +43,11 @@ function layout(g: GraphData): Placed[] {
   let row = 0;
   for (const n of g.nodes.filter((x) => x.kind === 'epic')) pos.set(n.id, { col: childCol, row: row++ });
   for (const n of g.nodes.filter((x) => x.kind === 'version')) pos.set(n.id, { col: childCol, row: row++ });
+  const goals = g.nodes.filter((x) => x.kind === 'goal');
+  goals.forEach((n, i) => pos.set(n.id, { col: childCol + 1, row: i }));
+  const sibCol = goals.length ? childCol + 2 : childCol + 1;
   const sibs = g.nodes.filter((x) => x.kind === 'sibling');
-  sibs.forEach((n, i) => pos.set(n.id, { col: childCol + 1, row: i - Math.floor((sibs.length - 1) / 2) }));
+  sibs.forEach((n, i) => pos.set(n.id, { col: sibCol, row: i - Math.floor((sibs.length - 1) / 2) }));
   const change = g.nodes.find((x) => x.kind === 'change');
   if (change) {
     const target = g.edges.find((e) => e.from === change.id)?.to;
@@ -152,7 +155,7 @@ function render(root: HTMLElement, g: GraphData) {
   root.append(canvas);
 
   const foot = el('div', { class: 'footer' });
-  foot.append(el('span', {}, 'Read live from Jira as you. Click a node to open it.'));
+  foot.append(el('span', {}, g.source === 'teamwork-graph' ? 'Read live from the Teamwork Graph and Jira, as you. Click a node to open it.' : 'Read live from Jira as you. Click a node to open it.'));
   root.append(foot);
 }
 

@@ -27,7 +27,7 @@ import { promiseStatsAction } from '../actions';
 import { demoProjects, demoState, loadDemo, removeDemo, simulateDemo } from '../service/demo';
 import { kvs } from '@forge/kvs';
 
-interface Ctx { accountId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
+interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
 
 const resolver = new Resolver();
@@ -94,7 +94,7 @@ resolver.define('graph.get', async ({ payload, context }: Req<{ promiseId?: stri
   const id = payload?.promiseId ?? ((await kvs.get(graphKey(context.accountId))) as string | undefined);
   if (!id) throw new Error('No promise selected.');
   await loadForUser(id);
-  return buildGraph(id, ((await kvs.get('nexura:site-url')) as string | undefined) ?? null);
+  return buildGraph(id, ((await kvs.get('nexura:site-url')) as string | undefined) ?? null, context.cloudId);
 });
 
 resolver.define('activity.since', async ({ payload }: Req<{ id?: number }>) => {

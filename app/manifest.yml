@@ -363,3 +363,6 @@ permissions:
     - write:servicedesk-request
     - manage:servicedesk-customer
     - storage:app
+    - read:graph:issue:jira
+    - read:graph:version:jira
+    - read:graph:goal:atlassian

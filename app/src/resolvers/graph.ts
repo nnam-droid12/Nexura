@@ -7,12 +7,13 @@ import api, { route } from '@forge/api';
 import { findImpacted, getPromise } from '../db/ledger';
 import type { LedgerPromise } from '../db/mapping';
 import { STATE_LABEL } from './view';
+import { workItemContext } from '../adapters/twg';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export interface GraphNode {
   id: string;
-  kind: 'customer' | 'promise' | 'ticket' | 'work' | 'epic' | 'version' | 'change' | 'sibling';
+  kind: 'customer' | 'promise' | 'ticket' | 'work' | 'epic' | 'version' | 'goal' | 'change' | 'sibling';
   title: string;
   subtitle?: string;
   state?: string;
@@ -25,6 +26,7 @@ export interface GraphData { promiseId: string; state: string; stateLabel: strin
 
 async function issue(key: string): Promise<Json | null> {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=summary,status,duedate,fixVersions,parent,issuetype`);
+  // (id is always returned at the top level; the Teamwork Graph needs it for the work item ARI)
   return res.status === 200 ? ((await res.json()) as Json) : null;
 }
 async function version(id: string): Promise<Json | null> {
@@ -34,7 +36,7 @@ async function version(id: string): Promise<Json | null> {
 
 const fmt = (d?: string | null) => (d ? d.slice(0, 10) : null);
 
-export async function buildGraph(promiseId: string, siteUrl: string | null): Promise<GraphData> {
+export async function buildGraph(promiseId: string, siteUrl: string | null, cloudId?: string): Promise<GraphData> {
   const p = await getPromise(promiseId);
   if (!p) throw new Error('Promise not found.');
   const nodes: GraphNode[] = [];
@@ -96,6 +98,19 @@ export async function buildGraph(promiseId: string, siteUrl: string | null): Pro
     edges.push({ from: tail, to: vid, label: 'ships in', broken: broken && changedRef === `version:${id}` });
   }
 
+  // Company goals the work (or its epic) contributes to, read from the Teamwork Graph.
+  let source = 'jira-rest';
+  const twgIssueId = workJson?.id ?? src?.id;
+  const twg = cloudId && twgIssueId ? await workItemContext(cloudId, String(twgIssueId)) : null;
+  if (twg) {
+    source = 'teamwork-graph';
+    const anchorFor = (via: 'work' | 'epic') => (via === 'epic' && epicKey ? epicKey : tail);
+    for (const goal of twg.goals.slice(0, 3)) {
+      const gid = add({ id: `goal:${goal.id}`, kind: 'goal', title: goal.name, subtitle: `company goal${goal.due ? ` · due ${String(goal.due).slice(0, 10)}` : ''}`, ...(goal.url ? { url: goal.url } : {}) });
+      edges.push({ from: anchorFor(goal.via), to: gid, label: 'contributes to', broken: broken && changedRef === anchorFor(goal.via) });
+    }
+  }
+
   if (broken && latest) {
     const target = nodes.find((n) => n.id === latest.ref) ?? nodes.find((n) => n.changed) ?? nodes.find((n) => n.id === tail)!;
     const change = add({
@@ -120,6 +135,6 @@ export async function buildGraph(promiseId: string, siteUrl: string | null): Pro
 
   return {
     promiseId: p.id, state: p.state, stateLabel: STATE_LABEL[p.state] ?? p.state, reason: p.stateReason.text,
-    nodes, edges, ripple: siblings.filter((s) => s.state === 'broken').length + (p.state === 'broken' ? 1 : 0), source: 'jira-rest',
+    nodes, edges, ripple: siblings.filter((s) => s.state === 'broken').length + (p.state === 'broken' ? 1 : 0), source,
   };
 }
