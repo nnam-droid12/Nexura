@@ -277,6 +277,7 @@ modules:
       timeoutSeconds: 300
     - key: migrateConsumer
       handler: index.migrateConsumer
+      timeoutSeconds: 300
     - key: onMention
       handler: index.onMention
     - key: onIssueLink
@@ -284,7 +285,6 @@ modules:
     - key: teammateConsumer
       handler: index.teammateConsumer
       timeoutSeconds: 120
-      timeoutSeconds: 300
     - key: resolver
       handler: index.resolver
     - key: actListPromises
