@@ -32,8 +32,13 @@
 - 2026-11-26: **Seeded** (ENGS-30…54, PLAT-33510…33522). 25 replies → 10 sent to the LLM, 15 screened out at $0 (60%), 11 promises recorded. All 4 traps ignored (look-into-it, internal note, past tense, question). Miss: ENGS-40 "we can offer … in H1": the deploy bundled a **stale core build** from before that grammar fix. Fixed with `npm run deploy` (rebuilds core first); ENGS-40 needs a "Rescan comments".
 - 2026-11-26: **HERO VERIFIED LIVE.** PLAT-33510 due 2027-03-12 → 2027-05-21 at 13:24:04.9; at 13:24:09.9 the impact consumer had marked ENGS-30/31/32 (Northwind, Acme, Brightline) **broken**: "The epic PLAT-33510 due date is now 2027-05-21, after the promised 2027-03-31." Restoring the date un-broke all three in 4 s.
 
+- 2026-11-26: **UI**: Nexura page (inbox/customers/activity/settings), "Why?" graph (UI Kit Modal + <Frame> Custom UI; bridge Modal is Custom-UI-only). Verified by the user on the site, including sending an update (ENGS-34).
+- 2026-11-26: **Nexura speaks in Jira** (verified live): internal notes on support tickets (recorded / broken with recommended actions / at risk / back on track / ask-for-missing / broken-at-birth coach) and a PM impact comment on the changed epic; idempotent (hashed KVS keys), per-kind settings.
+- 2026-11-26: **Rovo**: Nexura agent (prompt file, starters, icon), 6 actions (list, customer ledger, check-before-reply, deterministic what-if, stats, draft), promise-keeper rovo:skill, rovo:mcp server. Actions only return tickets the user can see. 239 tests.
+
 ## Next
-- Me: deploy + install Nexura, seed, verify the end-to-end hero flow on the dev site; then Phase 3 UI (global page: inbox, customer ledger, graph view, settings).
+- User checks: notes on ENGS-30/31/32 + PM comment on PLAT-33510; Rovo Nexura agent; Studio "Work items" surface for the agent.
+- Then: 3 ask/teammate polish, 6 demo-scenario loader, 8 assignable/@mention, 5 Teamwork Graph connector + glance + JQL property, 10 video; screenshot OCR spike; eval harness; Marketplace.
 
 ## Blockers
 - None.
