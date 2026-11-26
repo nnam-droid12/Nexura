@@ -8,8 +8,9 @@
       "ES2022",
       "DOM"
     ],
-    "noEmit": true,
-    "types": []
+    "types": [],
+    "declaration": false,
+    "sourceMap": true
   },
   "include": [
     "src"
