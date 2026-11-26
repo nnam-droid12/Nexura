@@ -11,6 +11,7 @@ import {
   confirmNote,
   pmImpactNote,
   recordedNote,
+  textHash,
   type NoteLinks,
   type NotePromise,
 } from '@nexura/core';
@@ -47,7 +48,8 @@ export async function postComment(issueKey: string, body: Doc, internal: boolean
 
 /** True the first time a key is seen. */
 async function once(key: string): Promise<boolean> {
-  const k = `nexura:said:${key}`.slice(0, 200);
+  // KVS keys allow only [A-Za-z0-9:._ -#]; hash the logical key so ids/timestamps of any shape are safe.
+  const k = `nexura:said:${key.split(':')[0]}:${textHash(key)}:${key.length}`;
   if (await kvs.get(k)) return false;
   await kvs.set(k, new Date().toISOString());
   return true;
