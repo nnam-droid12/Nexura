@@ -7,3 +7,5 @@ export * from './verifier.js';
 export * from './stateMachine.js';
 export * from './extractor.js';
 export * from './pipeline.js';
+export * from './events.js';
+export * from './drafting.js';
