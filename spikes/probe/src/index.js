@@ -156,11 +156,11 @@ async function twgProbe(issueKey, asApp = false) {
   const principals = asApp ? ['app'] : ['user', 'app'];
   const out = {};
   for (const p of principals) {
-    out[`echo_${p}`] = await twg(p, 'query probeEcho { echo(myString: "Hello Nexura") }');
+    out[`echo_${p}`] = await twg(p, 'query nexura_echoProbe { echo(myString: "Hello Nexura") }');
     // Raw cypher is documented as unavailable to new apps: record the actual error.
     out[`rawCypher_${p}`] = await twg(
       p,
-      'query probeRaw($q: String!) { cypherQuery(query: $q, first: 5) { edges { node { __typename } } } }',
+      'query nexura_rawCypherProbe($q: String!) { cypherQuery(query: $q, first: 5) { edges { node { __typename } } } }',
       { q: 'MATCH (n:JiraWorkItem) RETURN n LIMIT 1' },
     );
   }

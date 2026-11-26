@@ -25,7 +25,7 @@ Legend: 🧪 measured on the dev site (2026-11-26) · 📄 from docs · ⏳ need
 - 🧪 JSM orgs via REST (`/rest/servicedeskapi/organization`, needs `manage:servicedesk-customer`): 3 seeded orgs (`atlassian.enterprises`, `Campbell Lake Freight Inc`, `Bancly Inc`).
 - 🧪 Jira REST traversal (parent / fixVersions / issuelinks / assignee / status category) works as the app: 200 OK.
 - 📄 **Writing into the graph:** the `graph:connector` module with `@forge/teamwork-graph` `graph.setObjects`, scopes `write/read/delete:object:jira`. → Phase 4: model each promise as a graph object linked to its issue and customer.
-- ⏳ **Needs you:** one click of *Teamwork Graph* on the runner page, to record the `asUser` echo result and the actual raw-Cypher error.
+- 🧪 `asUser().requestTeamworkGraph` from a UI resolver **works** (HTTP 200, 593 ms / 300 ms). The first attempt was rejected: **every operation must be named `[company]_[operation]`** (company ≥3 chars, operation ≥4, ≤100 total), e.g. `query nexura_echoProbe { … }`. Renamed. ⏳ re-click to record the echo and raw-Cypher responses.
 
 **Architecture:** `GraphPort` gets two adapters. `JiraRestGraph` (asApp) serves triggers and the scheduled re-check. `TeamworkGraph` (asUser) serves UI, Rovo and MCP. Where a user is present we prefer TWG, because it reaches goals, teams and projects across products. In triggers, the impact query is bounded: changed issue → children via `parent = KEY` JQL → promises `WHERE target_key IN (…)`.
 
