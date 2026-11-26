@@ -50,7 +50,7 @@ const issueLink = (key: string, links: NoteLinks): AdfInline => (links.site ? li
 export function promisedPhrase(p: NotePromise): string {
   const date = p.promisedBy.date ? formatCivil(p.promisedBy.date) : null;
   if (p.promisedBy.versionName) return `version ${p.promisedBy.versionName}${date ? ` (${date})` : ''}`;
-  if (date) return `${date} (“${p.promisedBy.raw}”)`;
+  if (date) return `${date}, from “${p.promisedBy.raw}”`;
   return `“${p.promisedBy.raw}”`;
 }
 
@@ -98,7 +98,7 @@ export function confirmNote(pr: NotePromise, links: NoteLinks = {}) {
 export function coachNote(pr: NotePromise, links: NoteLinks = {}) {
   return doc(panel('warning',
     p(strong('Heads-up: this promise already conflicts with the plan'), t(' • by Nexura')),
-    p(mention(pr.madeBy), t(' you just told '), strong(who(pr)), t(': '), em(`“${pr.quote}”`), t(` (${promisedPhrase(pr)}).`)),
+    p(mention(pr.madeBy), t(' you just told '), strong(who(pr)), t(': '), em(`“${pr.quote}”`), t(`. Promised: ${promisedPhrase(pr)}.`)),
     p(strong('The plan says otherwise: '), t(pr.stateReason.text)),
     ol(
       [t('Correct the reply before the customer relies on it, or')],
@@ -117,7 +117,7 @@ export function changeNote(pr: NotePromise, links: NoteLinks = {}, change?: { ac
   if (pr.state === 'broken') {
     return doc(panel('error',
       p(strong('Promise broken'), t(' • by Nexura')),
-      p(t(`On ${when(pr.madeAt)} we told `), strong(who(pr)), t(': '), em(`“${pr.quote}”`), t(` (promised ${promisedPhrase(pr)}).`)),
+      p(t(`On ${when(pr.madeAt)} we told `), strong(who(pr)), t(': '), em(`“${pr.quote}”`), t(`. Promised: ${promisedPhrase(pr)}.`)),
       p(strong('What changed: '), t(pr.stateReason.text), ...by),
       p(strong('Recommended actions:')),
       ol(
@@ -131,7 +131,7 @@ export function changeNote(pr: NotePromise, links: NoteLinks = {}, change?: { ac
   if (pr.state === 'at_risk') {
     return doc(panel('warning',
       p(strong('Promise at risk'), t(' • by Nexura')),
-      p(t('We told '), strong(who(pr)), t(': '), em(`“${pr.quote}”`), t(` (promised ${promisedPhrase(pr)}).`)),
+      p(t('We told '), strong(who(pr)), t(': '), em(`“${pr.quote}”`), t(`. Promised: ${promisedPhrase(pr)}.`)),
       p(strong('Why: '), t(pr.stateReason.text), ...by),
       p(strong('Recommended actions:')),
       ol(

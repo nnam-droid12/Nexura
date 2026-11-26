@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
   Badge,
+  DonutChart,
+  HorizontalBarChart,
+  StackBarChart,
   Box,
   Button,
   ButtonGroup,
@@ -240,6 +243,74 @@ function Customers() {
   );
 }
 
+
+// ---------------- Insights ----------------
+
+interface Group { name: string; total: number; broken: number; atRisk: number; kept: number; customerUpdated: number }
+interface StatsResult { summary: string; groups: Group[]; totalsByState: Record<string, number>; medianMinutesFromBreakToCustomerUpdate: number | null }
+interface InsightsData { byCustomer: StatsResult; byEpic: StatsResult; pipeline: Stats }
+
+const STATE_COLORS = [
+  { key: 'Broken', value: '#C9372C' },
+  { key: 'At risk', value: '#E2B203' },
+  { key: 'On track', value: '#1D7AFC' },
+  { key: 'Customer updated', value: '#22A06B' },
+  { key: 'Kept', value: '#6A9A23' },
+  { key: 'Possible promise', value: '#8270DB' },
+  { key: 'Not a promise', value: '#8590A2' },
+];
+
+function Insights() {
+  const [d, setD] = useState<InsightsData | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    try { setD(await call<InsightsData>('insights.get')); setError(null); } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  useLiveRefresh(() => void load(), latest);
+  if (error) return <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>;
+  if (!d) return <Spinner label="Loading insights" />;
+  const totals = d.byCustomer.totalsByState;
+  const all = Object.values(totals).reduce((a, b) => a + b, 0);
+  if (!all) return <EmptyState header="No promises yet" description="Insights appear once Nexura has recorded promises." />;
+  const kept = totals['Kept'] ?? 0;
+  const broken = totals['Broken'] ?? 0;
+  const updated = totals['Customer updated'] ?? 0;
+  const median = d.byCustomer.medianMinutesFromBreakToCustomerUpdate;
+  const stack: [string, number, string][] = [];
+  for (const g of d.byCustomer.groups) {
+    const onTrack = Math.max(0, g.total - g.broken - g.atRisk - g.kept - g.customerUpdated);
+    stack.push([g.name, g.broken, 'Broken'], [g.name, g.atRisk, 'At risk'], [g.name, onTrack, 'On track'], [g.name, g.customerUpdated, 'Customer updated'], [g.name, g.kept, 'Kept']);
+  }
+  const donut = Object.entries(totals).filter(([, v]) => v > 0).map(([k, v]) => [k, k, v] as [string, string, number]);
+  const epics = d.byEpic.groups.filter((g) => g.name !== 'Unknown' && g.broken > 0).slice(0, 8).map((g) => [g.name, g.broken] as [string, number]);
+  const screened = d.pipeline.comments ? Math.round((d.pipeline.screenedOut / d.pipeline.comments) * 100) : 0;
+  return (
+    <Stack space="space.300">
+      <Inline space="space.150" shouldWrap>
+        <Tile label="Promises tracked" value={all} />
+        <Tile label="Broken now" value={broken} danger />
+        <Tile label="Customers updated after a break" value={updated} />
+        <Tile label="Median minutes, break → customer update" value={median ?? 0} />
+        <Tile label="Comments screened out without AI (%)" value={screened} />
+      </Inline>
+      <Text size="small">{d.byCustomer.summary}{kept ? ` ${kept} kept on time.` : ''}</Text>
+      <StackBarChart title="Promises by customer" subtitle="Broken first: who needs an honest update" data={stack} xAccessor={0} yAccessor={1} colorAccessor={2} colorPalette={STATE_COLORS} height={320} />
+      <Inline space="space.300" shouldWrap>
+        <Box xcss={xcss({ minWidth: '360px' })}>
+          <DonutChart title="All promises by state" data={donut} colorAccessor={0} labelAccessor={1} valueAccessor={2} colorPalette={STATE_COLORS} innerRadius={60} outerRadius={110} height={300} />
+        </Box>
+        <Box xcss={xcss({ minWidth: '420px' })}>
+          {epics.length
+            ? <HorizontalBarChart title="Work that broke the most promises" subtitle="Epics whose plan changes broke customer promises" data={epics} xAccessor={0} yAccessor={1} height={300} />
+            : <EmptyState header="No epic has broken a promise" description="When a plan change breaks promises, the epic responsible shows up here." />}
+        </Box>
+      </Inline>
+    </Stack>
+  );
+}
+
 // ---------------- Activity ----------------
 
 function ActivityFeed() {
@@ -372,11 +443,13 @@ function App() {
         <TabList>
           <Tab>Inbox</Tab>
           <Tab>Customers</Tab>
+          <Tab>Insights</Tab>
           <Tab>Activity</Tab>
           <Tab>Settings</Tab>
         </TabList>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Inbox {...(accountId ? { accountId } : {})} /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Customers /></Box></TabPanel>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Insights /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><ActivityFeed /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><SettingsTab /></Box></TabPanel>
       </Tabs>

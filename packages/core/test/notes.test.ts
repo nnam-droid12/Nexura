@@ -24,7 +24,7 @@ describe('recorded note (1)', () => {
     const d = recordedNote([base()], LINKS);
     const text = adfPlain(d);
     expect(text).toContain('Promise recorded • by Nexura');
-    expect(text).toContain('“The new bulk export engine ships in Q1” — Northwind Logistics · promised 31 March 2027 (“in Q1”) · depends on PLAT-33513 → epic PLAT-33510 · On track');
+    expect(text).toContain('“The new bulk export engine ships in Q1” — Northwind Logistics · promised 31 March 2027, from “in Q1” · depends on PLAT-33513 → epic PLAT-33510 · On track');
     expect(json(d)).toContain('"panelType":"info"');
     expect(json(d)).toContain('https://acme.atlassian.net/browse/PLAT-33510');
   });
@@ -68,7 +68,7 @@ describe('broken / at risk / recovered notes (2)', () => {
     const d = changeNote(broken, LINKS, { actor: 'pm-1' });
     const text = adfPlain(d);
     expect(text).toContain('Promise broken • by Nexura');
-    expect(text).toContain('On 26 November 2026 we told Northwind Logistics: “The new bulk export engine ships in Q1” (promised 31 March 2027 (“in Q1”)).');
+    expect(text).toContain('On 26 November 2026 we told Northwind Logistics: “The new bulk export engine ships in Q1”. Promised: 31 March 2027, from “in Q1”.');
     expect(text).toContain('What changed: The epic PLAT-33510 due date is now 2027-05-21');
     expect(text).toContain('Changed by @pm-1 on 26 November 2026.');
     expect(text).toContain('Recommended actions:');

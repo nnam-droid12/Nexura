@@ -13,6 +13,7 @@ import { STATE_LABEL } from './resolvers/view';
 import { ensureSchema } from './service/schema-guard';
 import { SnapshotCache, snapshotFor } from './service/snapshot';
 import { getSettings } from './settings';
+import { noteLinks } from './service/speak';
 
 type Payload = Record<string, unknown> & { context?: { jira?: { issueKey?: string } } };
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
@@ -212,6 +213,8 @@ export async function promiseStatsAction(payload: Payload) {
     groups,
     medianMinutesFromBreakToCustomerUpdate: median,
     chartHint: `Bar chart of "broken" and "total" per ${groupBy}.`,
+    chartUrl: (await noteLinks()).nexura ?? undefined,
+    chartWhere: 'Nexura page → Insights tab',
   };
 }
 

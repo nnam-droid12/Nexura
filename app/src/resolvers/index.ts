@@ -23,6 +23,7 @@ import { ensureSchema } from '../service/schema-guard';
 import { getSettings, saveSettings, type Settings } from '../settings';
 import { toView } from './view';
 import { buildGraph } from './graph';
+import { promiseStatsAction } from '../actions';
 import { kvs } from '@forge/kvs';
 
 interface Ctx { accountId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
@@ -98,6 +99,15 @@ resolver.define('graph.get', async ({ payload, context }: Req<{ promiseId?: stri
 resolver.define('activity.since', async ({ payload }: Req<{ id?: number }>) => {
   await ensureSchema();
   return { items: await activitySince(Number(payload.id ?? 0)), latest: await latestActivityId() };
+});
+
+resolver.define('insights.get', async () => {
+  const [byCustomer, byEpic, pipeline] = await Promise.all([
+    promiseStatsAction({ groupBy: 'customer' }),
+    promiseStatsAction({ groupBy: 'epic' }),
+    (async () => { await ensureSchema(); return pipelineStats(); })(),
+  ]);
+  return { byCustomer, byEpic, pipeline };
 });
 
 resolver.define('stats.get', async () => {
