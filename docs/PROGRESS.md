@@ -8,6 +8,7 @@
 | Dev site URL | https://one-atlas-vvvj.atlassian.net (`one-atlas-vvvj`) ✅ active |
 | Dev site expiry | **2027-02-24** |
 | Developer Space | `nexura-space` |
+| Nexura app | `nexura` `ca4be5b9-3225-4f7e-8956-84e364a814dc`, installed in Jira (development), Runs-on-Atlassian eligible |
 | Probe app | `nexura-probe` `f59e3f0b-bdff-4a21-b6a4-d52b3e648822`, installed in Jira (development) |
 | Forge from Claude's shell | works in **PowerShell** (not Git Bash) after `forge login` in the VS Code terminal |
 
@@ -26,12 +27,14 @@
 - 2026-11-26: **Forge app** (app/): 5 triggers → 3 queues/consumers, hourly re-check, Forge SQL ledger (promises, processed_comments, activity), Jira REST GraphPort adapter (asApp), Forge LLM extractor with rules fallback, resolvers (issue promises, inbox, customers, draft, send-as-user with explicit confirm + fact check, scan, re-check, settings, purge), live issue panel (UI Kit + Realtime + poll). Typechecks; `forge lint` clean. Not deployed yet: needs `forge register` (terms acceptance is interactive).
 - 2026-11-26: **Seed** (scripts/seed): idempotent, --reset/--break/--restore. 25 JSM requests across 3 fictional orgs, 13 product items, versions 3.2/3.3/3.4. Hero = epic "Bulk export v2" (Q1) with 3 customer promises from 2 agents. A scenario guard test runs every seeded reply through the real pipeline; on its first run it caught 2 grammar gaps (fixed).
 
+- 2026-11-26: **Nexura deployed + installed.** Verified on the site: install → migrate queue → 3 tables created; comment by an app → trigger → queue → consumer → pre-filter `not_internal_author` in ~5 s. (The bundler consumes the workspace `@nexura/core` fine; the app tsconfig must not set noEmit.)
+
 ## Next
-- User: `forge register` in app/ (terms), then a classic API token in env vars for the seeder (never pasted into chat).
+- User: classic API token in env vars → run the seeder (never paste the token into chat).
 - Me: deploy + install Nexura, seed, verify the end-to-end hero flow on the dev site; then Phase 3 UI (global page: inbox, customer ledger, graph view, settings).
 
 ## Blockers
-- Waiting on user: `forge register` for app/ and an API token for the seeder.
+- Waiting on user: run the seeder with their API token.
 
 ## Decisions (and why)
 - **Teamwork Graph is asUser-only** (measured). Triggers use the Jira REST GraphPort adapter, and UI/Rovo/MCP use TWG.
