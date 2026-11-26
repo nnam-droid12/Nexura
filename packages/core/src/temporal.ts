@@ -297,7 +297,8 @@ const RULES: Rule[] = [
   },
   {
     name: 'month_name',
-    re: new RegExp(`\\b(by|in|before|until|for|during|end of|the end of|early|mid|late|end-)[\\s-]*(?:the\\s+)?${MONTH}(?:\\s+(\\d{4}))?\\b`, 'gi'),
+    // Not followed by a day number: "by December 18" is a day, handled by month_day.
+    re: new RegExp(`\\b(by|in|before|until|for|during|end of|the end of|early|mid|late|end-)[\\s-]*(?:the\\s+)?${MONTH}(?:\\s+(\\d{4}))?\\b(?!\\s*\\d{1,2}(?:st|nd|rd|th)?\\b)`, 'gi'),
     resolve: (m, ctx) => {
       const prep = lower(m[1]);
       const mon = monthNum(m[2]);

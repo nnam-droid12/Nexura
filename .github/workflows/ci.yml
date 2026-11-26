@@ -3,7 +3,7 @@ on:
   push:
   pull_request:
 jobs:
-  core:
+  test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -12,6 +12,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Build core (the app typechecks against its output)
+        run: npm run build -w @nexura/core
       - run: npm run typecheck
       - run: npm test
-      - run: npm run build

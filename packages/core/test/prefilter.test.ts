@@ -27,6 +27,7 @@ describe('real promises pass', () => {
     'We are targeting Q2 2027 for SSO.',
     'If QA signs off, it will go out in v3.3.',
     'We’ll get you an answer within 2 business days.',
+    'Hopefully we can offer EU data residency in H1.', // regression: seed R-11
   ])('%s', (text) => {
     const r = run(text);
     expect(r.reason).toBe('candidate');

@@ -51,6 +51,7 @@ const COMMITMENT: RegExp[] = [
   /\b(?:should|is going to|are going to|gonna)\s+(?:be|land|ship|have|go out|arrive)\b/gi,
   /\b(?:expect|expected|expecting|anticipate|anticipated)\b/gi,
   /\b(?:planned|scheduled|slated|targeted|earmarked|lined up)\s+(?:for|in|to)\b/gi,
+  /\b(?:we|i)\s+(?:can|could)\s+(?:offer|have|ship|deliver|get|provide|release|support|send)\b/gi,
   /\btargeting\b/gi,
   /\beta\b/gi,
   /\bon track (?:for|to)\b/gi,

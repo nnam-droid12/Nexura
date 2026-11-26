@@ -107,6 +107,8 @@ describe('explicit dates', () => {
     ['late December', '2026-12-31'],
     ['before February', '2027-01-31'],
     ['in November', '2026-11-30'], // current month still counts
+    ['by December 18', '2026-12-18'], // day beats month (regression: seed R-7)
+    ['in March 2027', '2027-03-31'],
   ])('%s → %s', (raw, want) => expect(dateOf(raw)).toBe(want));
 
   it('ambiguous slash dates need a configured order', () => {
