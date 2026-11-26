@@ -17,12 +17,15 @@
 
 - 2026-11-26: Phase 1 spikes run headlessly via the probe web trigger. Results are in docs/SPIKES.md (trigger latency 0.3–3.4 s, SQL ~30 ms, Haiku extraction 1.5 s / $0.0011, TWG user-only).
 
+- 2026-11-26: TWG asUser echo OK (operation names must be `company_operation`). Raw Cypher refused, so persisted queries are needed. Rovo agent end-to-end OK.
+- 2026-11-26: **packages/core** (pure TS, 174 tests, CI green): ADF→text with offset map; tz-aware temporal grammar/resolver (weekdays, EOW/EOM/EOQ, quarters, halves, months, explicit and slash dates, "in N days", versions, "next release", vague → abstain); deterministic pre-filter (internal author, public, commitment ∧ time/version per non-question sentence); verifier (verbatim quote, author, code-parsed deadline, conditional/hedged/negated → confirm, target priority explicit → linked → same issue); state machine (cancelled / moved version / released-without-fix / version slipped / plan later than promise / deadline passed → broken; kept; at_risk window + flagged; sticky human states; history and evidence).
+
 ## Next
-- User (≈5 min in the browser): TWG button on the runner page, Rovo Chat agent test, Rovo Studio MCP check + enable external MCP.
-- Phase 2: monorepo skeleton (packages/core + app), CI, core engine with tests.
+- User: Rovo Studio check that the MCP tool appears, then enable external MCP (admin.atlassian.com).
+- Phase 2 remaining: extractor (prompt v1 + Forge LLM adapter + REPLAY + rules-only), drafting, impact analysis, the Forge app (triggers → queue consumers → SQL ledger), seed data.
 
 ## Blockers
-- None blocking Phase 2. Three browser-only spike checks pending (above).
+- None. One browser-only check pending (MCP in Rovo Studio).
 
 ## Decisions (and why)
 - **Teamwork Graph is asUser-only** (measured). Triggers use the Jira REST GraphPort adapter, and UI/Rovo/MCP use TWG.
@@ -30,4 +33,6 @@
 - **Forge LLM Haiku 5.5** in an async consumer for extraction. Rovo for interactive surfaces (billed to the customer org, not us).
 - **Doc differences from the brief** are recorded in `docs/PLAN.md §1`. Highlights: the action module is `action` (not `rovo:action`). Structured LLM output uses forced tool calls (no `response_format`). Teamwork Graph needs persisted Cypher queries. `app.rovo` metadata becomes mandatory 2027-01-05.
 - **Hexagonal core** in `packages/core`, so the app and the eval harness run identical decision code.
+- **Date ambiguity policy:** resolve to the latest reasonable deadline ("by March" → 31 Mar, "next Friday" → Friday of next calendar week), so Nexura never calls a promise broken early. Anything unpinnable → needs_confirmation.
+- **The model proposes only quote / raw span / conditional / confidence.** Kind, deadline, target and state are code.
 - **Forge SQL** for the ledger (confirmed in spike 6: 34 ms insert, 25 ms indexed select).
