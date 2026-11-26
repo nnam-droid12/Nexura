@@ -1,0 +1,17 @@
+{
+  "name": "nexura",
+  "private": true,
+  "description": "Nexura: never break a promise you didn't know you made. Codegeist 2026 Forge app.",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22.23.4"
+  }
+}
