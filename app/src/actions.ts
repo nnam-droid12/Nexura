@@ -213,7 +213,7 @@ export async function promiseStatsAction(payload: Payload) {
     groups,
     medianMinutesFromBreakToCustomerUpdate: median,
     chartHint: `Bar chart of "broken" and "total" per ${groupBy}.`,
-    chartUrl: (await noteLinks()).nexura ?? undefined,
+    chartUrl: (await noteLinks()).nexura ? `${(await noteLinks()).nexura}/insights` : undefined,
     chartWhere: 'Nexura page → Insights tab',
   };
 }

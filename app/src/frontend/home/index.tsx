@@ -29,6 +29,7 @@ import ForgeReconciler, {
   useProductContext,
   xcss,
 } from '@forge/react';
+import { view } from '@forge/bridge';
 import { byUrgency, call, DraftModal, fmtWhen, GraphModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
 
 interface Customer { name: string; total: number; broken: number; atRisk: number }
@@ -430,16 +431,32 @@ function SettingsTab() {
   );
 }
 
+/** Tabs are addressable: /jira/apps/<app>/<env>/insights opens Insights (used by the Rovo agent's chart link). */
+const TAB_PATHS = ['inbox', 'customers', 'insights', 'activity', 'settings'];
+
 function App() {
   const ctx = useProductContext();
   const accountId = ctx?.accountId;
+  const [tab, setTab] = useState(0);
+  const history = useRef<{ push: (p: string) => void; location: { pathname: string } } | null>(null);
+  useEffect(() => {
+    view.createHistory()
+      .then((h: { push: (p: string) => void; location: { pathname: string } }) => {
+        history.current = h;
+        const seg = h.location.pathname.replace(/^\/+|\/+$/g, '').split('/').pop() ?? '';
+        const i = TAB_PATHS.indexOf(seg);
+        if (i >= 0) setTab(i);
+      })
+      .catch(() => undefined);
+  }, []);
+  const choose = (i: number) => {
+    setTab(i);
+    try { history.current?.push(`/${TAB_PATHS[i]}`); } catch { /* history is optional */ }
+  };
   return (
     <Stack space="space.200">
-      <Stack space="space.050">
-        <Heading as="h1">Nexura</Heading>
-        <Text>Every promise your team made to a customer, and the ones a plan change just broke.</Text>
-      </Stack>
-      <Tabs id="nexura-tabs">
+      <Text>Every promise your team made to a customer, and the ones a plan change just broke.</Text>
+      <Tabs id="nexura-tabs" selected={tab} onChange={(i: number) => choose(i)}>
         <TabList>
           <Tab>Inbox</Tab>
           <Tab>Customers</Tab>
