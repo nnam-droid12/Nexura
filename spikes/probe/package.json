@@ -1,0 +1,16 @@
+{
+  "name": "nexura-probe",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Throwaway Phase-1 feasibility probe for Nexura. Not shipped.",
+  "type": "module",
+  "dependencies": {
+    "@forge/api": "latest",
+    "@forge/bridge": "latest",
+    "@forge/llm": "latest",
+    "@forge/react": "latest",
+    "@forge/resolver": "latest",
+    "@forge/sql": "latest",
+    "react": "^18.3.1"
+  }
+}
