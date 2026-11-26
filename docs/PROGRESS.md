@@ -8,7 +8,7 @@
 | Dev site URL | https://one-atlas-vvvj.atlassian.net (`one-atlas-vvvj`) ✅ active |
 | Dev site expiry | **2027-02-24** |
 | Developer Space | `nexura-space` |
-| Nexura app | `nexura` `ca4be5b9-3225-4f7e-8956-84e364a814dc`, installed in Jira (development), Runs-on-Atlassian eligible |
+| Nexura app | `nexura` `ca4be5b9-3225-4f7e-8956-84e364a814dc`, installed in Jira (development), Runs-on-Atlassian eligible. Page: https://one-atlas-vvvj.atlassian.net/jira/apps/ca4be5b9-3225-4f7e-8956-84e364a814dc/3577f7bb-f7e2-4a1b-8c56-9e81caff654f |
 | Probe app | `nexura-probe` `f59e3f0b-bdff-4a21-b6a4-d52b3e648822`, installed in Jira (development) |
 | Forge from Claude's shell | works in **PowerShell** (not Git Bash) after `forge login` in the VS Code terminal |
 
