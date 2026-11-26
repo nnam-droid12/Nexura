@@ -7,3 +7,4 @@ Nexura is an Atlassian Forge app (Codegeist 2026, Apps for Business Teams). It k
 **AI proposes, code proves, rules decide.**
 
 Status: in development. See [docs/PLAN.md](docs/PLAN.md) and [docs/PROGRESS.md](docs/PROGRESS.md).
+
