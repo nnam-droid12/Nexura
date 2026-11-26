@@ -341,6 +341,67 @@ function ActivityFeed() {
   );
 }
 
+
+// ---------------- Demo scenario ----------------
+
+interface DemoState { supportProject: string; productProject: string; epicKey: string; workKeys: string[]; requestKeys: string[]; quarterLabel: string; dueOnTrack: string; dueSlipped: string }
+type ProjectOpt = { key: string; name: string };
+
+function DemoCard() {
+  const [state, setState] = useState<DemoState | null | undefined>(undefined);
+  const [projects, setProjects] = useState<{ support: ProjectOpt[]; product: ProjectOpt[] } | null>(null);
+  const [support, setSupport] = useState<Opt | null>(null);
+  const [product, setProduct] = useState<Opt | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { void call<{ state: DemoState | null }>('demo.status').then((r) => setState(r.state)); }, []);
+  useEffect(() => {
+    if (state === null && !projects) void call<{ support: ProjectOpt[]; product: ProjectOpt[] }>('demo.projects').then(setProjects).catch((e) => setMsg({ ok: false, text: String(e) }));
+  }, [state]);
+  const run = async (label: string, fn: () => Promise<string>) => {
+    setBusy(label); setMsg(null);
+    try { setMsg({ ok: true, text: await fn() }); } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(null); }
+  };
+  const opt = (p: ProjectOpt): Opt => ({ label: `${p.name} (${p.key})`, value: p.key });
+  if (state === undefined) return <Spinner label="Loading demo status" />;
+  return (
+    <Stack space="space.150">
+      <Heading as="h4">Demo scenario</Heading>
+      {msg && <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage>}
+      {!state ? (
+        <Stack space="space.100">
+          <Text>See Nexura work in two minutes on your own site. Nexura creates an epic with three work items, three customer requests (Northwind Logistics, Acme Health, Brightline Retail) and replies to them as you, each promising {'"'}next quarter{'"'}. Everything is labelled nexura-demo and can be removed in one click.</Text>
+          <Inline space="space.150" alignBlock="end" shouldWrap>
+            <Box xcss={xcss({ minWidth: '260px' })}>
+              <Label labelFor="demo-support">Service project (customer requests)</Label>
+              <Select id="demo-support" options={(projects?.support ?? []).map(opt)} value={support} onChange={(v: Opt) => setSupport(v)} placeholder={projects ? 'Choose…' : 'Loading…'} />
+            </Box>
+            <Box xcss={xcss({ minWidth: '260px' })}>
+              <Label labelFor="demo-product">Software project (product work)</Label>
+              <Select id="demo-product" options={(projects?.product ?? []).map(opt)} value={product} onChange={(v: Opt) => setProduct(v)} placeholder={projects ? 'Choose…' : 'Loading…'} />
+            </Box>
+            <Button appearance="primary" isDisabled={!support || !product || !!busy} onClick={() => run('load', async () => {
+              const r = await call<{ state: DemoState }>('demo.load', { supportProject: support!.value, productProject: product!.value });
+              setState(r.state);
+              return `Demo created: epic ${r.state.epicKey}, requests ${r.state.requestKeys.join(', ')}. Nexura is recording the three promises now; they appear in the Inbox within seconds.`;
+            })}>{busy === 'load' ? 'Creating…' : 'Load the demo scenario'}</Button>
+          </Inline>
+        </Stack>
+      ) : (
+        <Stack space="space.100">
+          <Text>Demo loaded: epic <Strong>{state.epicKey}</Strong> (due {state.dueOnTrack}, inside {state.quarterLabel}), work {state.workKeys.join(', ')}, customer requests {state.requestKeys.join(', ')}.</Text>
+          <Text>Play the product manager: move the epic past the quarter and watch the Inbox, the support tickets and the epic.</Text>
+          <ButtonGroup>
+            <Button appearance="warning" isDisabled={!!busy} onClick={() => run('break', async () => { await call('demo.simulate', { direction: 'break' }); return `${state.epicKey} moved to ${state.dueSlipped}. Within seconds: 3 broken promises in the Inbox, internal notes on each request, and an impact comment on the epic.`; })}>Simulate the PM moving the epic</Button>
+            <Button isDisabled={!!busy} onClick={() => run('restore', async () => { await call('demo.simulate', { direction: 'restore' }); return `${state.epicKey} moved back to ${state.dueOnTrack}. The promises go back on track.`; })}>Restore the plan</Button>
+            <Button appearance="subtle" isDisabled={!!busy} onClick={() => run('remove', async () => { const r = await call<{ removed: number }>('demo.remove'); setState(null); return `Removed ${r.removed} demo issues and their promises.`; })}>Remove demo data</Button>
+          </ButtonGroup>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
+
 // ---------------- Settings ----------------
 
 function SettingsTab() {
@@ -368,6 +429,7 @@ function SettingsTab() {
   const cost = stats ? (stats.inputTokens * 0.5 + stats.outputTokens * 2.5) / 1_000_000 : 0;
   return (
     <Stack space="space.300">
+      <DemoCard />
       {msg && <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage>}
       {stats && (
         <Stack space="space.100">

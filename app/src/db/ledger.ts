@@ -188,3 +188,12 @@ export async function activitySince(id: number, limit = 50): Promise<Activity[]>
     .execute();
   return res.rows.map((r) => ({ ...r, id: Number(r.id) }));
 }
+
+/** Remove every promise (and its activity) made on these issues. */
+export async function deleteBySourceIssues(keys: string[]): Promise<void> {
+  if (!keys.length) return;
+  const ph = placeholders(keys.length);
+  await sql.prepare(`DELETE FROM activity WHERE issue_key IN (${ph})`).bindParams(...keys).execute();
+  await sql.prepare(`DELETE FROM promises WHERE source_issue_key IN (${ph})`).bindParams(...keys).execute();
+  await sql.prepare(`DELETE FROM processed_comments WHERE issue_key IN (${ph})`).bindParams(...keys).execute();
+}

@@ -24,6 +24,7 @@ import { getSettings, saveSettings, type Settings } from '../settings';
 import { toView } from './view';
 import { buildGraph } from './graph';
 import { promiseStatsAction } from '../actions';
+import { demoProjects, demoState, loadDemo, removeDemo, simulateDemo } from '../service/demo';
 import { kvs } from '@forge/kvs';
 
 interface Ctx { accountId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
@@ -220,5 +221,19 @@ resolver.define('admin.purge', async ({ payload }: Req<{ confirm: string }>) => 
   await purgeAll();
   return { purged: true };
 });
+
+// ---------------- demo scenario (admins) ----------------
+resolver.define('demo.status', async () => ({ state: await demoState() }));
+resolver.define('demo.projects', async () => { await assertAdmin(); return demoProjects(); });
+resolver.define('demo.load', async ({ payload }: Req<{ supportProject: string; productProject: string }>) => {
+  await assertAdmin();
+  if (!payload.supportProject || !payload.productProject) throw new Error('Pick a service project and a product project.');
+  return { state: await loadDemo(payload.supportProject, payload.productProject) };
+});
+resolver.define('demo.simulate', async ({ payload }: Req<{ direction: 'break' | 'restore' }>) => {
+  await assertAdmin();
+  return { state: await simulateDemo(payload.direction === 'restore' ? 'restore' : 'break') };
+});
+resolver.define('demo.remove', async () => { await assertAdmin(); return removeDemo(); });
 
 export const handler = resolver.getDefinitions();
