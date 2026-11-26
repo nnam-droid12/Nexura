@@ -11,6 +11,7 @@ export {
   onMention,
   onIssueLink,
   teammateConsumer,
+  privacyReport,
 } from './handlers';
 export { handler as resolver } from './resolvers';
 export {

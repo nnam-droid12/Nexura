@@ -62,6 +62,9 @@ modules:
     - key: nexura-recheck
       function: recheck
       interval: hour
+    - key: nexura-privacy
+      function: privacyReport
+      interval: week
 
   # ---------------- queues: the real work ----------------
   consumer:
@@ -327,6 +330,9 @@ modules:
       timeoutSeconds: 120
     - key: resolver
       handler: index.resolver
+    - key: privacyReport
+      handler: index.privacyReport
+      timeoutSeconds: 300
     - key: contextStatus
       handler: index.contextStatus
     - key: actListPromises
@@ -366,3 +372,4 @@ permissions:
     - read:graph:issue:jira
     - read:graph:version:jira
     - read:graph:goal:atlassian
+    - report:personal-data

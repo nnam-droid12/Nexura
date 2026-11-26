@@ -6,6 +6,7 @@ import { ensureSchema } from './service/schema-guard';
 import { runMigrations } from './db/schema';
 import { ingestComment } from './service/ingest';
 import { runImpact, runRecheck, type ImpactJob } from './service/impact';
+import { reportPersonalData } from './service/privacy';
 import { notifyChanged } from './service/notify';
 import { appAccountId, issueKeyFromId, retargetAfterLink, reviewTicket } from './service/teammate';
 
@@ -112,6 +113,11 @@ export async function onLifecycle(): Promise<void> {
 export async function recheck(): Promise<void> {
   const r = await runRecheck();
   console.log(`[nexura] recheck: ${r.checked} checked, ${r.changed.length} changed`);
+}
+
+export async function privacyReport(): Promise<void> {
+  const r = await reportPersonalData();
+  console.log(`[nexura] personal data report: ${r.reported} accounts reported, ${r.closed} closed and erased`);
 }
 
 // ---------------- consumers ----------------
