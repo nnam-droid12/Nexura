@@ -5,6 +5,7 @@ import {
   Button,
   ButtonGroup,
   Checkbox,
+  Frame,
   Inline,
   Link,
   Lozenge,
@@ -22,7 +23,7 @@ import {
   User,
   xcss,
 } from '@forge/react';
-import { invoke, Modal as BridgeModal, realtime } from '@forge/bridge';
+import { invoke, realtime } from '@forge/bridge';
 import type { PromiseView } from '../../resolvers/view';
 
 export type { PromiseView };
@@ -67,15 +68,41 @@ export const EVIDENCE_LABEL: Record<string, string> = {
   manual: 'Flagged',
 };
 
-/** Open the "why did this break?" graph (Custom UI) in a modal. */
-export function openGraph(promiseId: string, onClose?: () => void) {
-  void new BridgeModal({ resource: 'graph', size: 'max', context: { promiseId }, onClose: () => onClose?.() }).open();
+/**
+ * "Why did this break?": UI Kit modal embedding the Custom UI graph through <Frame>.
+ * (The bridge Modal API is Custom-UI-only; Frame cannot carry context, so the selection is stored server-side.)
+ */
+export function GraphModal({ promise, onClose }: { promise: PromiseView | null; onClose: () => void }) {
+  const [ready, setReady] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setReady(null);
+    setError(null);
+    if (!promise) return;
+    call('graph.select', { promiseId: promise.id }).then(() => setReady(promise.id)).catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, [promise?.id]);
+  return (
+    <ModalTransition>
+      {promise && (
+        <Modal onClose={onClose} width="x-large">
+          <ModalHeader><ModalTitle>{promise.state === 'broken' || promise.state === 'at_risk' ? 'Why did this break?' : 'What this promise depends on'}</ModalTitle></ModalHeader>
+          <ModalBody>
+            {error ? <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>
+              : ready === promise.id ? <Frame resource="graph" height="560px" />
+              : <Text>Tracing the dependency chain…</Text>}
+          </ModalBody>
+          <ModalFooter><Button appearance="subtle" onClick={onClose}>Close</Button></ModalFooter>
+        </Modal>
+      )}
+    </ModalTransition>
+  );
 }
 
-export function PromiseCard({ p, onAct, onDraft, busy, showSource = true }: {
+export function PromiseCard({ p, onAct, onDraft, onWhy, busy, showSource = true }: {
   p: PromiseView;
   onAct: (id: string, a: string) => void;
   onDraft: (p: PromiseView) => void;
+  onWhy: (p: PromiseView) => void;
   busy: boolean;
   showSource?: boolean;
 }) {
@@ -118,9 +145,9 @@ export function PromiseCard({ p, onAct, onDraft, busy, showSource = true }: {
           {p.isPossible && <Button appearance="primary" isDisabled={busy} onClick={() => onAct(p.id, 'confirm')}>Confirm promise</Button>}
           {p.isPossible && <Button appearance="subtle" isDisabled={busy} onClick={() => onAct(p.id, 'dismiss')}>Not a promise</Button>}
           {actionable && <Button appearance="primary" isDisabled={busy} onClick={() => onDraft(p)}>Draft customer update</Button>}
-          {actionable && <Button appearance="default" isDisabled={busy} onClick={() => openGraph(p.id)}>Why?</Button>}
+          {actionable && <Button appearance="default" isDisabled={busy} onClick={() => onWhy(p)}>Why?</Button>}
           {actionable && <Button appearance="subtle" isDisabled={busy} onClick={() => onAct(p.id, 'mark_resolved')}>Mark handled</Button>}
-          {p.state === 'open' && <Button appearance="subtle" isDisabled={busy} onClick={() => openGraph(p.id)}>Show dependencies</Button>}
+          {p.state === 'open' && <Button appearance="subtle" isDisabled={busy} onClick={() => onWhy(p)}>Show dependencies</Button>}
           {p.state === 'open' && <Button appearance="subtle" isDisabled={busy} onClick={() => onAct(p.id, 'dismiss')}>Not a promise</Button>}
           {(p.state === 'dismissed' || p.state === 'resolved') && <Button appearance="subtle" isDisabled={busy} onClick={() => onAct(p.id, 'reopen')}>Reopen</Button>}
         </ButtonGroup>

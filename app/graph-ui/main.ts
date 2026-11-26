@@ -10,6 +10,9 @@ const H = 74;
 const GAP_X = 70;
 const GAP_Y = 34;
 
+/** CSP-safe stagger: delays become classes (dl-N = N × 50 ms) instead of inline styles. */
+const dl = (seconds: number) => `dl-${Math.min(80, Math.round(seconds * 20))}`;
+
 const KIND_LABEL: Record<GraphNode['kind'], string> = {
   customer: 'Customer', promise: 'Promise', ticket: 'Support ticket', work: 'Work item', epic: 'Epic', version: 'Release', change: 'Plan change', sibling: 'Also affected',
 };
@@ -101,7 +104,7 @@ function render(root: HTMLElement, g: GraphData) {
     const [x2, y2] = vertical ? [b.x + W / 2, b.y + (a.y < b.y ? 0 : H)] : [b.x, b.y + H / 2];
     const mx = (x1 + x2) / 2;
     const d = vertical ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
-    const path = svg('path', { d, class: `edge${e.broken ? ' broken' : ''}`, 'marker-end': `url(#${e.broken ? 'arrow-broken' : 'arrow'})`, style: `animation-delay:${0.15 * i}s` });
+    const path = svg('path', { d, class: `edge${e.broken ? ' broken' : ''} ${dl(0.15 * i)}`, 'marker-end': `url(#${e.broken ? 'arrow-broken' : 'arrow'})` });
     s.append(path);
     if (e.label) {
       const t = svg('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 6, class: 'edge-label', 'text-anchor': 'middle' });
@@ -114,13 +117,13 @@ function render(root: HTMLElement, g: GraphData) {
   const changed = placed.find((n) => n.kind !== 'change' && n.changed) ?? placed.find((n) => n.kind === 'change');
   if (changed && (g.state === 'broken' || g.state === 'at_risk')) {
     for (let i = 0; i < 3; i++) {
-      s.append(svg('circle', { cx: changed.x + W / 2, cy: changed.y + H / 2, r: 30, class: 'ripple', style: `animation-delay:${0.9 + i * 0.6}s` }));
+      s.append(svg('circle', { cx: changed.x + W / 2, cy: changed.y + H / 2, r: 30, class: `ripple ${dl(0.9 + i * 0.6)}` }));
     }
   }
 
   // Nodes
   placed.forEach((n, i) => {
-    const grp = svg('g', { class: `node ${n.kind}${n.changed ? ' changed' : ''}${n.state ? ` st-${n.state}` : ''}`, transform: `translate(${n.x},${n.y})`, style: `animation-delay:${0.08 * i}s`, tabindex: n.url ? 0 : -1 });
+    const grp = svg('g', { class: `node ${n.kind}${n.changed ? ' changed' : ''}${n.state ? ` st-${n.state}` : ''} ${dl(0.08 * i)}`, transform: `translate(${n.x},${n.y})`, tabindex: n.url ? 0 : -1 });
     grp.append(svg('rect', { width: W, height: H, rx: 8, ry: 8 }));
     const kind = svg('text', { x: 12, y: 18, class: 'kind' });
     kind.textContent = KIND_LABEL[n.kind].toUpperCase();
@@ -150,9 +153,6 @@ function render(root: HTMLElement, g: GraphData) {
 
   const foot = el('div', { class: 'footer' });
   foot.append(el('span', {}, 'Read live from Jira as you. Click a node to open it.'));
-  const close = el('button', { class: 'close' }, 'Close');
-  close.addEventListener('click', () => void view.close());
-  foot.append(close);
   root.append(foot);
 }
 
@@ -162,8 +162,8 @@ async function main() {
   try {
     const ctx = (await view.getContext()) as { extension?: { modal?: { promiseId?: string } } };
     const promiseId = ctx.extension?.modal?.promiseId;
-    if (!promiseId) throw new Error('No promise selected.');
-    const g = (await invoke('graph.get', { promiseId })) as GraphData;
+    // Inside a UI Kit <Frame> there is no modal context: the resolver falls back to the user's selection.
+    const g = (await invoke('graph.get', promiseId ? { promiseId } : {})) as GraphData;
     render(root, g);
   } catch (e) {
     root.innerHTML = '';

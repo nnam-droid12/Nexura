@@ -79,9 +79,20 @@ resolver.define('customer.ledger', async ({ payload }: Req<{ customer: string }>
 
 resolver.define('promise.get', async ({ payload }: Req<{ id: string }>) => toView(await loadForUser(payload.id)));
 
-resolver.define('graph.get', async ({ payload }: Req<{ promiseId: string }>) => {
+/** UI Kit's <Frame> cannot carry context, so the user's chosen promise is remembered per user. */
+const graphKey = (accountId?: string) => `nexura:graph-selection:${accountId ?? 'anon'}`;
+
+resolver.define('graph.select', async ({ payload, context }: Req<{ promiseId: string }>) => {
   await loadForUser(payload.promiseId);
-  return buildGraph(payload.promiseId, ((await kvs.get('nexura:site-url')) as string | undefined) ?? null);
+  await kvs.set(graphKey(context.accountId), payload.promiseId);
+  return { ok: true };
+});
+
+resolver.define('graph.get', async ({ payload, context }: Req<{ promiseId?: string }>) => {
+  const id = payload?.promiseId ?? ((await kvs.get(graphKey(context.accountId))) as string | undefined);
+  if (!id) throw new Error('No promise selected.');
+  await loadForUser(id);
+  return buildGraph(id, ((await kvs.get('nexura:site-url')) as string | undefined) ?? null);
 });
 
 resolver.define('activity.since', async ({ payload }: Req<{ id?: number }>) => {

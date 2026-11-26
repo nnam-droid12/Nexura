@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ForgeReconciler, { Button, ButtonGroup, EmptyState, Heading, Inline, SectionMessage, Spinner, Stack, Text, useProductContext } from '@forge/react';
-import { byUrgency, call, DraftModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
+import { byUrgency, call, DraftModal, GraphModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
 
 interface PanelData { issueKey: string; mode: string; promises: PromiseView[]; latestActivity: number }
 
@@ -12,6 +12,7 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [drafting, setDrafting] = useState<PromiseView | null>(null);
+  const [why, setWhy] = useState<PromiseView | null>(null);
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -74,9 +75,10 @@ function App() {
               <Button appearance="subtle" isDisabled={busy} onClick={scan}>Rescan comments</Button>
             </ButtonGroup>
           </Inline>
-          {active.map((p) => <PromiseCard key={p.id} p={p} onAct={act} onDraft={setDrafting} busy={busy} showSource={p.sourceIssueKey !== issueKey} />)}
+          {active.map((p) => <PromiseCard key={p.id} p={p} onAct={act} onDraft={setDrafting} onWhy={setWhy} busy={busy} showSource={p.sourceIssueKey !== issueKey} />)}
         </>
       )}
+      <GraphModal promise={why} onClose={() => setWhy(null)} />
       <DraftModal
         promise={drafting}
         onClose={() => setDrafting(null)}

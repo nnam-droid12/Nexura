@@ -26,7 +26,7 @@ import ForgeReconciler, {
   useProductContext,
   xcss,
 } from '@forge/react';
-import { byUrgency, call, DraftModal, fmtWhen, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
+import { byUrgency, call, DraftModal, fmtWhen, GraphModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
 
 interface Customer { name: string; total: number; broken: number; atRisk: number }
 interface Activity { id: number; at: string; kind: string; promise_id: string | null; issue_key: string | null; actor: string | null; summary: string | null }
@@ -78,6 +78,7 @@ function Inbox({ accountId }: { accountId?: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [drafting, setDrafting] = useState<PromiseView | null>(null);
+  const [why, setWhy] = useState<PromiseView | null>(null);
   const latest = useRef(0);
 
   const load = useCallback(async () => {
@@ -145,9 +146,10 @@ function Inbox({ accountId }: { accountId?: string }) {
         <EmptyState header="Nothing needs you right now" description="No promises match these filters. Broken and at-risk promises appear here the moment the plan behind them changes." />
       ) : (
         <Stack space="space.150">
-          {[...rows].sort(byUrgency).map((p) => <PromiseCard key={p.id} p={p} onAct={act} onDraft={setDrafting} busy={busy} />)}
+          {[...rows].sort(byUrgency).map((p) => <PromiseCard key={p.id} p={p} onAct={act} onDraft={setDrafting} onWhy={setWhy} busy={busy} />)}
         </Stack>
       )}
+      <GraphModal promise={why} onClose={() => setWhy(null)} />
       <DraftModal
         promise={drafting}
         onClose={() => setDrafting(null)}
@@ -165,6 +167,7 @@ function Customers() {
   const [ledger, setLedger] = useState<PromiseView[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [drafting, setDrafting] = useState<PromiseView | null>(null);
+  const [why, setWhy] = useState<PromiseView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
 
@@ -197,7 +200,7 @@ function Customers() {
         <Text>Everything we have told {selected}, newest first. Use this before a call.</Text>
         {!ledger ? <Spinner /> : sorted.filter((p) => p.state !== 'dismissed').map((p) => (
           <Stack key={p.id} space="space.050">
-            <PromiseCard p={p} onAct={act} onDraft={setDrafting} busy={busy} />
+            <PromiseCard p={p} onAct={act} onDraft={setDrafting} onWhy={setWhy} busy={busy} />
             <Box xcss={xcss({ paddingLeft: 'space.200' })}>
               {p.history.map((h, i) => (
                 <Text key={i} size="small">{fmtWhen(h.at)} · {h.from ? `${h.from.replace('_', ' ')} → ` : ''}{h.to.replace('_', ' ')} · {h.reason}</Text>
@@ -205,6 +208,7 @@ function Customers() {
             </Box>
           </Stack>
         ))}
+        <GraphModal promise={why} onClose={() => setWhy(null)} />
         <DraftModal promise={drafting} onClose={() => setDrafting(null)} onSent={() => { setDrafting(null); void load(); }} />
       </Stack>
     );
