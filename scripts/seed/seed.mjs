@@ -111,6 +111,22 @@ async function ensureCustomer(c, sdId, orgId) {
     const { json } = await get(`/rest/servicedeskapi/servicedesk/${sdId}/customer?query=${encodeURIComponent(c.email)}`);
     accountId = json.values?.[0]?.accountId;
     if (!accountId) {
+      // The customer already exists (an earlier seed) but is not in this service project yet:
+      // find them through their organization, which they were added to when first created.
+      const { json: members } = await get(`/rest/servicedeskapi/organization/${orgId}/user?limit=50`);
+      const hit = (members.values ?? []).find((u) => (u.emailAddress ?? '').toLowerCase() === c.email.toLowerCase() || u.displayName === c.name);
+      accountId = hit?.accountId;
+    }
+    if (!accountId) {
+      // Last resort: any service project that already has this customer.
+      const { json: desks } = await get('/rest/servicedeskapi/servicedesk?limit=100');
+      for (const d of desks.values ?? []) {
+        const { json } = await get(`/rest/servicedeskapi/servicedesk/${d.id}/customer?query=${encodeURIComponent(c.email)}`);
+        accountId = json.values?.[0]?.accountId;
+        if (accountId) break;
+      }
+    }
+    if (!accountId) {
       const { json: users } = await get(`/rest/api/3/user/search?query=${encodeURIComponent(c.email)}`);
       accountId = users?.[0]?.accountId;
     }
