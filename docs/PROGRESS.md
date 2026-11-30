@@ -39,6 +39,8 @@
 
 - 2026-11-26: Items 3/6/8/5: follow-up "Now tracking" after a link (verified live), @Nexura / assign-to-Nexura promise review, one-click demo scenario in Settings, "Promises" issue-context badge, JQL property (nexuraBroken etc.), Teamwork Graph persisted queries in the Why? graph (registration script pending user run), weekly personal data reporting + PRIVACY.md. Production deployed; sharing enabled.
 
+- 2026-11-30: **Dedicated demo world**: Orbit Support (ORBS, JSM) + Orbit Platform (ORB, software); old ENGS/PLAT demo data reset, ledger purged, watched projects = ORBS, ORB. Seeded: 25 requests → 11 replies with 12 promises, 4 traps ignored, 14/25 screened out without AI. Hero verified on ORB-1: 3 promises broken 8 s after the move, then restored (demo starts on track).
+
 ## Next
 - User checks: notes on ENGS-30/31/32 + PM comment on PLAT-33510; Rovo Nexura agent; Studio "Work items" surface for the agent.
 - Then: 3 ask/teammate polish, 6 demo-scenario loader, 8 assignable/@mention, 5 Teamwork Graph connector + glance + JQL property, 10 video; screenshot OCR spike; eval harness; Marketplace.
