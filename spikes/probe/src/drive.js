@@ -108,6 +108,10 @@ const STEPS = {
     if (!l) return { status: 404, body: 'no link' };
     return jira(route`/rest/api/3/issueLink/${l.id}`, { method: 'DELETE' });
   },
+  async getissue({ issue }) {
+    const r = await jira(route`/rest/api/3/issue/${issue}?fields=summary,parent`);
+    return { status: r.status, id: r.body?.id, key: r.body?.key, summary: r.body?.fields?.summary, parent: r.body?.fields?.parent?.key };
+  },
   async sql() { return runProbe('sql', {}); },
   async llm({ model }) { return runProbe('llm', { model }); },
   async twg({ issue }) { return runProbe('twg', { issueKey: issue, asApp: true }); },
