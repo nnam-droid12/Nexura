@@ -118,8 +118,17 @@ describe('follow-up and review notes (3, 8)', () => {
     expect(text).toContain('@agent-9 1 promise recorded on this ticket to Northwind Logistics:');
     expect(text).toContain('Broken — “The new bulk export engine ships in Q1”');
     expect(text).toContain('Other open promises to Northwind Logistics:');
-    expect(text).toContain('1 earlier promise no longer holds');
+    expect(text).toContain('1 earlier promise no longer holds (ENGS-30)');
+    expect(text).not.toContain('at risk (');
     expect(JSON.stringify(d)).toContain('"panelType":"warning"');
+  });
+  it('review separates at-risk from broken, names tickets, and does not double count', async () => {
+    const { reviewNote } = await import('../src/notes.js');
+    const onTicket = base({ state: 'open' });
+    const risky = base({ id: 'r', sourceIssueKey: 'ORBS-10', quote: 'answer within 2 business days', state: 'at_risk', stateReason: { code: 'deadline_near', text: '2 days left.' } });
+    const text = adfPlain(reviewNote('ORBS-4', [onTicket], [onTicket, risky]));
+    expect(text).toContain('1 promise is at risk (ORBS-10)');
+    expect(text).not.toContain('no longer hold');
   });
   it('review of a ticket with no promises says so', async () => {
     const { reviewNote } = await import('../src/notes.js');

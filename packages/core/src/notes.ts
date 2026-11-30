@@ -177,7 +177,11 @@ export function reviewNote(
   askedBy?: string | null,
 ) {
   const active = onTicket.filter((x) => x.state !== 'dismissed');
-  const trouble = [...active, ...otherForCustomer].filter((x) => x.state === 'broken' || x.state === 'at_risk');
+  const all = [...new Map([...active, ...otherForCustomer].map((x) => [x.id, x])).values()];
+  const brokenOnes = all.filter((x) => x.state === 'broken');
+  const riskOnes = all.filter((x) => x.state === 'at_risk');
+  const trouble = [...brokenOnes, ...riskOnes];
+  const keysOf = (xs: NotePromise[]) => [...new Set(xs.map((x) => x.sourceIssueKey))].join(', ');
   const customer = active[0]?.customer.orgName ?? otherForCustomer[0]?.customer.orgName ?? null;
   const line = (x: NotePromise, showTicket: boolean): AdfInline[] => [
     strong(STATE_WORD[x.state] ?? x.state), t(' — '), em(`“${x.quote}”`), t(` (promised ${promisedPhrase(x)})`),
@@ -196,11 +200,21 @@ export function reviewNote(
     blocks.push(p(t(`Other open promises to ${customer ?? 'this customer'}:`)));
     blocks.push(ul(...others.slice(0, 8).map((x) => line(x, true))));
   }
-  blocks.push(p(strong('Before you reply: '), t(trouble.length
-    ? `${trouble.length} earlier promise${trouble.length === 1 ? ' no longer holds' : 's no longer hold'}. Acknowledge ${trouble.length === 1 ? 'it' : 'them'} honestly and do not repeat the old date${trouble.length === 1 ? '' : 's'}; a drafted update is ready in the Promises panel.`
-    : active.length || others.length
+  const advice: string[] = [];
+  if (brokenOnes.length) {
+    const n = brokenOnes.length;
+    advice.push(`${n} earlier promise${n === 1 ? ' no longer holds' : 's no longer hold'} (${keysOf(brokenOnes)}). Acknowledge ${n === 1 ? 'it' : 'them'} honestly and do not repeat the old date${n === 1 ? '' : 's'}; a drafted update is ready in the Promises panel on ${n === 1 ? 'that ticket' : 'those tickets'}.`);
+  }
+  if (riskOnes.length) {
+    const n = riskOnes.length;
+    advice.push(`${n} promise${n === 1 ? ' is' : 's are'} at risk (${keysOf(riskOnes)}): check ${n === 1 ? 'it' : 'them'} before promising anything that depends on ${n === 1 ? 'it' : 'them'}.`);
+  }
+  if (!advice.length) {
+    advice.push(active.length || others.length
       ? 'Everything promised still holds. Stay consistent with the dates above.'
-      : 'Nothing to stay consistent with yet. If you promise a date or a release, Nexura will track it.')));
+      : 'Nothing to stay consistent with yet. If you promise a date or a release, Nexura will track it.');
+  }
+  blocks.push(p(strong('Before you reply: '), t(advice.join(' '))));
   if (links.nexura) blocks.push(p(link('Open Nexura', links.nexura)));
   return doc(panel(trouble.length ? 'warning' : 'info', ...blocks));
 }
