@@ -11,12 +11,12 @@
 //   node scripts/seed/seed.mjs --break         # the PM moves epic "Bulk export v2" into Q2 (hero change)
 //   node scripts/seed/seed.mjs --restore       # move it back to Q1
 //
-// SUPPORT_PROJECT (default ENGS, a JSM service desk) and PRODUCT_PROJECT (default PLAT) are overridable.
+// SUPPORT_PROJECT (default ORBS "Orbit Support", a JSM service project) and PRODUCT_PROJECT (default ORB "Orbit Platform") are overridable.
 import { CUSTOMERS, HERO_CHANGE, LABEL, REQUESTS, VERSIONS, WORK } from './scenario.mjs';
 
 const SITE = process.env.ATLASSIAN_SITE?.replace(/^https?:\/\//, '').replace(/\/$/, '');
-const SUPPORT = process.env.SUPPORT_PROJECT ?? 'ENGS';
-const PRODUCT = process.env.PRODUCT_PROJECT ?? 'PLAT';
+const SUPPORT = process.env.SUPPORT_PROJECT ?? 'ORBS';
+const PRODUCT = process.env.PRODUCT_PROJECT ?? 'ORB';
 const args = new Set(process.argv.slice(2));
 
 function creds(n) {
