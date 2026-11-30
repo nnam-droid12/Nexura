@@ -101,6 +101,7 @@ export async function buildGraph(promiseId: string, siteUrl: string | null, clou
   // Company goals the work (or its epic) contributes to, read from the Teamwork Graph.
   let source = 'jira-rest';
   const twgIssueId = workJson?.id ?? src?.id;
+  if (!cloudId || !twgIssueId) console.log(`[nexura] TWG skipped: cloudId=${cloudId ? 'yes' : 'no'} issueId=${twgIssueId ?? 'none'}`);
   const twg = cloudId && twgIssueId ? await workItemContext(cloudId, String(twgIssueId)) : null;
   if (twg) {
     source = 'teamwork-graph';

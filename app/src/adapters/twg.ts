@@ -48,12 +48,13 @@ export async function workItemContext(cloudId: string, issueId: string): Promise
       return null;
     }
     const row = body?.data?.customQuery?.edges?.[0]?.node?.columns as Json[] | undefined;
-    if (!row) return null;
+    if (!row) { console.log('[nexura] TWG workItemContext: no rows'); return null; }
     const col = (k: string) => row.find((c) => c.key === k)?.value as Json | undefined;
     const goal = (n: Json, via: TwgGoal['via']): TwgGoal => ({ id: n.id, key: n.data?.key, name: n.data?.name ?? 'Goal', url: n.data?.url, due: n.data?.dueDateEndedAt ?? null, via });
     const seen = new Set<string>();
     const goals = [...list(col('goals')).map((n) => goal(n, 'work')), ...list(col('epicGoals')).map((n) => goal(n, 'epic'))]
       .filter((g) => g.id && !seen.has(g.id) && seen.add(g.id));
+    console.log(`[nexura] TWG workItemContext issue=${issueId}: epics=${list(col('epics')).length} versions=${list(col('versions')).length} goals=${goals.length}`);
     return {
       goals,
       epics: list(col('epics')).map((n) => ({ key: n.data?.key, summary: n.data?.summary, due: n.data?.dueAt ?? null })).filter((e) => e.key),
