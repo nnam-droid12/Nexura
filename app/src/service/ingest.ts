@@ -21,6 +21,10 @@ import { notifyChanged } from './notify';
 import { ensureSchema } from './schema-guard';
 import { SnapshotCache, snapshotFor } from './snapshot';
 import { speakOnRecord } from './speak';
+import { reviewTicket } from './teammate';
+
+/** "#nexura", "/nexura", "@Nexura" typed as text, or a note starting "Nexura," asks Nexura for a promise review. */
+export const ASKS_NEXURA = /(?:^|s)[@#/]nexura|^s*nexuras*[,:?]/i;
 
 const ISSUE_KEY = /\b[A-Z][A-Z0-9_]{1,9}-\d+\b/g;
 
@@ -72,6 +76,8 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
   if (!c) return { skipped: 'comment_not_found', promises: 0, rejected: 0 };
 
   const text = adfToText(c.body);
+  // 8. Someone asked Nexura on the ticket (the app user is not offered in @-mention/assignee pickers).
+  const askedNexura = ASKS_NEXURA.test(text);
   const hash = textHash(text);
   const prev = await getProcessed(commentId);
   if (prev && prev.text_hash === hash && !opts.force) return { skipped: 'unchanged', promises: 0, rejected: 0 };
@@ -79,6 +85,9 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
 
   const type = c.authorAccountType ?? (await jira.accountType(c.authorAccountId));
   const isInternal = type === 'atlassian' && !settings.excludedAuthors.includes(c.authorAccountId);
+  if (askedNexura && isInternal && !prev) {
+    try { await reviewTicket(issueKey, { askedBy: c.authorAccountId }); } catch (e) { console.warn(`[nexura] review failed: ${String(e)}`); }
+  }
 
   const projects = new Set([ctx.projectKey, ...ctx.issue.linkedKeys.map((k) => k.split('-')[0]!)]);
   const versions = (await Promise.all([...projects].map((p) => jira.projectVersions(p)))).flat();

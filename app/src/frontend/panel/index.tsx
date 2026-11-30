@@ -39,6 +39,10 @@ function App() {
     const r = await call<{ scanned: number; promises: number }>('issue.scan', { issueKey });
     return `Scanned ${r.scanned} comment${r.scanned === 1 ? '' : 's'}; ${r.promises} promise${r.promises === 1 ? '' : 's'} found.`;
   });
+  const review = () => run(async () => {
+    await call('issue.review', { issueKey });
+    return 'Promise review posted as an internal note on this ticket.';
+  });
   const recheck = () => run(async () => {
     const r = await call<{ checked: number; changed: unknown[] }>('issue.recheck', { issueKey });
     return `Re-checked ${r.checked} promise${r.checked === 1 ? '' : 's'} against the current plan; ${r.changed.length} changed.`;
@@ -71,6 +75,7 @@ function App() {
           <Inline space="space.100" alignBlock="center" spread="space-between">
             <Heading as="h4">{active.length} promise{active.length === 1 ? '' : 's'}{broken ? ` · ${broken} broken` : ''}{atRisk ? ` · ${atRisk} at risk` : ''}</Heading>
             <ButtonGroup>
+              <Button appearance="subtle" isDisabled={busy} onClick={review}>Post promise review</Button>
               <Button appearance="subtle" isDisabled={busy} onClick={recheck}>Re-check now</Button>
               <Button appearance="subtle" isDisabled={busy} onClick={scan}>Rescan comments</Button>
             </ButtonGroup>

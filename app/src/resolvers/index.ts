@@ -25,6 +25,7 @@ import { toView } from './view';
 import { buildGraph } from './graph';
 import { promiseStatsAction } from '../actions';
 import { demoProjects, demoState, loadDemo, removeDemo, simulateDemo } from '../service/demo';
+import { reviewTicket } from '../service/teammate';
 import { kvs } from '@forge/kvs';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
@@ -198,6 +199,14 @@ resolver.define('issue.scan', async ({ payload, context }: Req<{ issueKey?: stri
   const results = [];
   for (const c of body.comments ?? []) results.push(await ingestComment(issueKey, String(c.id), { force: true }));
   return { scanned: results.length, promises: results.reduce((n, r) => n + r.promises, 0) };
+});
+
+resolver.define('issue.review', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+  const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+  if (!issueKey) throw new Error('No issue in context.');
+  await assertCanView(issueKey);
+  await reviewTicket(issueKey, { askedBy: context.accountId ?? null });
+  return { posted: true };
 });
 
 resolver.define('issue.recheck', async ({ payload, context }: Req<{ issueKey?: string }>) => {
