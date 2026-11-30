@@ -5,6 +5,7 @@
 import { kvs } from '@forge/kvs';
 import {
   adfToText,
+  asksNexura,
   applyEvaluation,
   civilInZone,
   evaluatePromise,
@@ -23,8 +24,6 @@ import { SnapshotCache, snapshotFor } from './snapshot';
 import { speakOnRecord } from './speak';
 import { reviewTicket } from './teammate';
 
-/** "#nexura", "/nexura", "@Nexura" typed as text, or a note starting "Nexura," asks Nexura for a promise review. */
-export const ASKS_NEXURA = /(?:^|s)[@#/]nexura|^s*nexuras*[,:?]/i;
 
 const ISSUE_KEY = /\b[A-Z][A-Z0-9_]{1,9}-\d+\b/g;
 
@@ -77,7 +76,7 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
 
   const text = adfToText(c.body);
   // 8. Someone asked Nexura on the ticket (the app user is not offered in @-mention/assignee pickers).
-  const askedNexura = ASKS_NEXURA.test(text);
+  const askedNexura = asksNexura(text);
   const hash = textHash(text);
   const prev = await getProcessed(commentId);
   if (prev && prev.text_hash === hash && !opts.force) return { skipped: 'unchanged', promises: 0, rejected: 0 };
