@@ -52,6 +52,7 @@ export async function briefInquiry(issueKey: string, message: string): Promise<B
   const matches: BriefMatch[] = ranked.slice(0, 5).map((m) => ({ promise: byId.get(m.id)!, matchedOn: m.matchedOn }));
   const open = promises.filter((p) => ['broken', 'at_risk', 'open', 'needs_confirmation'].includes(p.state));
 
+  if (matches.length) await kvs.set(`nexura:inquiry:${issueKey}`, matches.map((m) => m.promise.id));
   const ok = await postComment(issueKey, briefNote(customer, matches, open, await noteLinks()), true);
   if (!ok) return { posted: false, reason: 'comment_failed' };
   await kvs.set(onceKey, new Date().toISOString());

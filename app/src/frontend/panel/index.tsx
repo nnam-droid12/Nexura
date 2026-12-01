@@ -85,6 +85,7 @@ function App() {
       )}
       <GraphModal promise={why} onClose={() => setWhy(null)} />
       <DraftModal
+        {...(issueKey ? { replyOn: issueKey } : {})}
         promise={drafting}
         onClose={() => setDrafting(null)}
         onSent={(p) => { setDrafting(null); setNote(`Update posted to ${p.sourceIssueKey}. The promise is marked “Customer updated”.`); void load(); }}

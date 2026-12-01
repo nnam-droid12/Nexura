@@ -25,7 +25,7 @@ export interface PromiseView {
   extractor: string;
   confidence: number;
   /** How this ticket relates to the promise, when viewed from an issue. */
-  role?: 'made_here' | 'depends_on_this' | 'depends_on_child';
+  role?: 'made_here' | 'depends_on_this' | 'depends_on_child' | 'asked_here';
 }
 
 export const STATE_LABEL: Record<string, string> = {

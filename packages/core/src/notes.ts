@@ -262,7 +262,7 @@ export function briefNote(
   });
   const actions: AdfInline[][] = worst === 'broken'
     ? [
-        [t('Answer honestly: the promise no longer holds. Nexura has drafted the update on '), issueLink(lead.sourceIssueKey, links), t(' ('), strong('Promises panel → Draft customer update'), t(').')],
+        [t('Answer honestly: the promise no longer holds. Nexura has drafted the reply: '), strong('Promises panel on this ticket → Draft customer update'), t(`. It goes to ${who} as a reply here, and marks the promise on `), issueLink(lead.sourceIssueKey, links), t(' as customer updated.')],
         [t('Ask the owner of '), ...dependsOn(lead, links), t(' for a firm new date if the draft has none.')],
         [t('Do not repeat the old date in your reply.')],
       ]

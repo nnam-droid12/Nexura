@@ -62,7 +62,11 @@ resolver.define('issue.promises', async ({ payload, context }: Req<{ issueKey?: 
   if (!issueKey) throw new Error('No issue in context.');
   await assertCanView(issueKey);
   const [rows, settings] = await Promise.all([listForIssue(issueKey), getSettings()]);
-  return { issueKey, mode: settings.aiMode, promises: rows.map((p) => toView(p, issueKey)), latestActivity: await latestActivityId() };
+  // Promises a customer asked about on this ticket (e.g. an emailed question) appear here too.
+  const askedIds = ((await kvs.get(`nexura:inquiry:${issueKey}`)) as string[] | undefined) ?? [];
+  const asked = (await Promise.all(askedIds.filter((id) => !rows.some((p) => p.id === id)).map((id) => getPromise(id)))).filter((p): p is NonNullable<typeof p> => !!p);
+  const views = [...rows.map((p) => toView(p, issueKey)), ...asked.map((p) => ({ ...toView(p, issueKey), role: 'asked_here' as const }))];
+  return { issueKey, mode: settings.aiMode, promises: views, latestActivity: await latestActivityId() };
 });
 
 resolver.define('inbox.list', async ({ payload }: Req<InboxFilter>) => {
@@ -163,7 +167,7 @@ resolver.define('promise.draft', async ({ payload }: Req<{ id: string; customerN
  * Post the human-reviewed update to the customer. Never automatic: the UI requires an explicit
  * confirmation, and any date/version not backed by evidence must be acknowledged first.
  */
-resolver.define('promise.send', async ({ payload, context }: Req<{ id: string; body: string; confirmed: boolean; acknowledgeUnverified?: boolean }>) => {
+resolver.define('promise.send', async ({ payload, context }: Req<{ id: string; body: string; confirmed: boolean; acknowledgeUnverified?: boolean; replyOn?: string }>) => {
   if (payload.confirmed !== true) throw new Error('Sending requires explicit confirmation.');
   const body = String(payload.body ?? '').trim();
   if (body.length < 20) throw new Error('The update is too short to send.');
@@ -174,14 +178,22 @@ resolver.define('promise.send', async ({ payload, context }: Req<{ id: string; b
   if (unverified.length && payload.acknowledgeUnverified !== true) {
     return { sent: false, unverified };
   }
-  const isJsm = p.sourceType === 'jsm_reply';
+  // Reply where the customer asked (their email thread) if this promise was asked about there.
+  let target = p.sourceIssueKey;
+  if (payload.replyOn && payload.replyOn !== p.sourceIssueKey) {
+    const asked = ((await kvs.get(`nexura:inquiry:${payload.replyOn}`)) as string[] | undefined) ?? [];
+    if (!asked.includes(p.id)) throw new Error('That ticket did not ask about this promise.');
+    await assertCanView(payload.replyOn);
+    target = payload.replyOn;
+  }
+  const isJsm = p.sourceType === 'jsm_reply' || target !== p.sourceIssueKey;
   const res = isJsm
-    ? await api.asUser().requestJira(route`/rest/servicedeskapi/request/${p.sourceIssueKey}/comment`, {
+    ? await api.asUser().requestJira(route`/rest/servicedeskapi/request/${target}/comment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ body, public: true }),
       })
-    : await api.asUser().requestJira(route`/rest/api/3/issue/${p.sourceIssueKey}/comment`, {
+    : await api.asUser().requestJira(route`/rest/api/3/issue/${target}/comment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
@@ -193,8 +205,8 @@ resolver.define('promise.send', async ({ payload, context }: Req<{ id: string; b
   const actor = context.accountId ?? 'user';
   const next = transitionByUser(p, 'customer_updated', now, actor);
   await upsertPromise(next);
-  await addActivity({ at: now, kind: 'customer_updated', promise_id: p.id, issue_key: p.sourceIssueKey, actor, summary: `Customer updated on ${p.sourceIssueKey}${p.customer.orgName ? ` (${p.customer.orgName})` : ''}.` });
-  await notifyChanged([p.sourceIssueKey], 'customer_updated');
+  await addActivity({ at: now, kind: 'customer_updated', promise_id: p.id, issue_key: target, actor, summary: `Customer updated on ${target}${target !== p.sourceIssueKey ? ` (about the promise on ${p.sourceIssueKey})` : ''}${p.customer.orgName ? ` (${p.customer.orgName})` : ''}.` });
+  await notifyChanged([p.sourceIssueKey, target], 'customer_updated');
   return { sent: true, promise: toView(next) };
 });
 

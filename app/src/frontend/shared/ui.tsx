@@ -120,6 +120,7 @@ export function PromiseCard({ p, onAct, onDraft, onWhy, busy, showSource = true 
           <Inline space="space.100" alignBlock="center">
             <Lozenge appearance={APPEARANCE[p.state] ?? 'default'} isBold={p.state === 'broken'}>{p.stateLabel}</Lozenge>
             {p.customer && <Text><Strong>{p.customer}</Strong></Text>}
+            {p.role === 'asked_here' && <Lozenge appearance="new">Customer asked about this here</Lozenge>}
           </Inline>
           {due && <Text size="small">Promised: <Strong>{due}</Strong></Text>}
         </Inline>
@@ -159,7 +160,7 @@ export function PromiseCard({ p, onAct, onDraft, onWhy, busy, showSource = true 
 interface DraftState { body: string; confirmed: boolean; unverified: string[]; sending: boolean; error?: string }
 
 /** Draft → human edit → explicit confirm → send. Nexura never sends on its own. */
-export function DraftModal({ promise, onClose, onSent }: { promise: PromiseView | null; onClose: () => void; onSent: (p: PromiseView) => void }) {
+export function DraftModal({ promise, onClose, onSent, replyOn }: { promise: PromiseView | null; onClose: () => void; onSent: (p: PromiseView) => void; replyOn?: string }) {
   const [d, setD] = useState<DraftState | null>(null);
   useEffect(() => {
     setD(null);
@@ -173,7 +174,7 @@ export function DraftModal({ promise, onClose, onSent }: { promise: PromiseView 
     if (!promise || !d) return;
     setD({ ...d, sending: true, error: undefined });
     try {
-      const r = await call<{ sent: boolean; unverified?: string[] }>('promise.send', { id: promise.id, body: d.body, confirmed: d.confirmed, acknowledgeUnverified });
+      const r = await call<{ sent: boolean; unverified?: string[] }>('promise.send', { id: promise.id, body: d.body, confirmed: d.confirmed, acknowledgeUnverified, ...(replyOn && promise.role === 'asked_here' ? { replyOn } : {}) });
       if (!r.sent) { setD({ ...d, sending: false, unverified: r.unverified ?? [] }); return; }
       onSent(promise);
     } catch (e) {
@@ -189,7 +190,7 @@ export function DraftModal({ promise, onClose, onSent }: { promise: PromiseView 
           <ModalBody>
             {!d ? <Text>Drafting from the evidence…</Text> : (
               <Stack space="space.150">
-                <Text>Nexura drafted this from the evidence. Edit it as you like. It is posted only when you send it{promise.sourceType === 'jsm_reply' ? ' as a public reply' : ''} on {promise.sourceIssueKey}.</Text>
+                <Text>Nexura drafted this from the evidence. Edit it as you like. It is posted only when you send it, as a public reply on {replyOn && promise.role === 'asked_here' ? `${replyOn} (the customer's own request, so it reaches them by email)` : promise.sourceIssueKey}.</Text>
                 <TextArea value={d.body} onChange={(e) => setD({ ...d, body: String(e.target.value ?? ''), unverified: [] })} resize="vertical" minimumRows={10} />
                 {d.unverified.length > 0 && (
                   <SectionMessage appearance="warning" title="Not backed by the evidence">
