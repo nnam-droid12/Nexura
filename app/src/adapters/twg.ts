@@ -4,6 +4,7 @@
  * Returns null when the queries are not registered or the graph has no answer, so callers fall back to Jira REST.
  */
 import api from '@forge/api';
+import { kvs } from '@forge/kvs';
 import queries from '../twg-queries.json';
 
 type Json = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -35,8 +36,30 @@ function list(value: Json | undefined): Json[] {
   return value.data ? [value] : [];
 }
 
+/**
+ * Stable answers: up to 3 attempts, then the last good answer for this work item (60 min). The Preview
+ * API intermittently answers "User is not permitted to query this organization" (measured ~80% of calls),
+ * so a slow or failed graph call never makes nodes flicker in and out of the "Why?" view.
+ */
 export async function workItemContext(cloudId: string, issueId: string): Promise<TwgContext | null> {
   if (!twgEnabled() || !cloudId || !issueId) return null;
+  const cacheKey = `nexura:twg:wic:${issueId}`;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const fresh = await queryOnce(cloudId, issueId);
+    if (fresh) {
+      await kvs.set(cacheKey, { at: Date.now(), value: fresh });
+      return fresh;
+    }
+  }
+  const cached = (await kvs.get(cacheKey)) as { at: number; value: TwgContext } | undefined;
+  if (cached && Date.now() - cached.at < 60 * 60_000) {
+    console.log(`[nexura] TWG workItemContext issue=${issueId}: using last good answer`);
+    return cached.value;
+  }
+  return null;
+}
+
+async function queryOnce(cloudId: string, issueId: string): Promise<TwgContext | null> {
   try {
     const res = await api.asUser().requestTeamworkGraph(QUERY, {
       queryKey: (queries as Json).workItemContext,
