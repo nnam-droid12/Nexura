@@ -135,3 +135,29 @@ describe('follow-up and review notes (3, 8)', () => {
     expect(adfPlain(reviewNote('ENGS-1', [], []))).toContain('No promises are recorded on this ticket yet.');
   });
 });
+
+describe('promise brief (inbound customer question)', () => {
+  it('broken match: quotes the promise, who made it, why it broke, and the honest next steps', async () => {
+    const { briefNote } = await import('../src/notes.js');
+    const broken = base({ state: 'broken', stateReason: { code: 'x', text: 'The epic ORB-1 due date is now 2027-05-21, after the promised 2027-03-31.' }, sourceIssueKey: 'ORBS-1' });
+    const d = briefNote('Northwind Logistics', [{ promise: broken, matchedOn: ['engine', 'export'] }], [], LINKS);
+    const text = adfPlain(d);
+    expect(text).toContain('Promise brief • by Nexura');
+    expect(text).toContain('Northwind Logistics is asking about a commitment. Nexura found the promise:');
+    expect(text).toContain('Broken — “The new bulk export engine ships in Q1”');
+    expect(text).toContain('The epic ORB-1 due date is now 2027-05-21');
+    expect(text).toContain('(matched on: engine, export)');
+    expect(text).toContain('Do not repeat the old date');
+    expect(JSON.stringify(d)).toContain('"panelType":"error"');
+  });
+  it('no match: says so and lists open promises, never guesses', async () => {
+    const { briefNote } = await import('../src/notes.js');
+    const text = adfPlain(briefNote('Acme Health', [], [base({ customer: { orgName: 'Acme Health' } })]));
+    expect(text).toContain('no recorded promise matches this message');
+    expect(text).toContain('Open promises to Acme Health:');
+  });
+  it('unknown customer: asks to add the reporter to an organization', async () => {
+    const { briefNote } = await import('../src/notes.js');
+    expect(adfPlain(briefNote(null, [], []))).toContain('add the reporter to their organization');
+  });
+});

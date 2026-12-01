@@ -16,7 +16,7 @@ export interface Settings {
   /** Slash-date convention for 04/05. */
   dateOrder?: 'DMY' | 'MDY';
   /** What Nexura writes into Jira (internal notes on support tickets, impact comments for PMs). */
-  notes: { recorded: boolean; breaks: boolean; pmComments: boolean; coach: boolean; askMissing: boolean };
+  notes: { recorded: boolean; breaks: boolean; pmComments: boolean; coach: boolean; askMissing: boolean; brief: boolean };
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiMode: 'llm',
   model: 'claude-haiku-5-5',
   excludedAuthors: [],
-  notes: { recorded: true, breaks: true, pmComments: true, coach: true, askMissing: true },
+  notes: { recorded: true, breaks: true, pmComments: true, coach: true, askMissing: true, brief: true },
 };
 
 const KEY = 'nexura:settings';

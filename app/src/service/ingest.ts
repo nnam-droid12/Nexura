@@ -23,6 +23,7 @@ import { ensureSchema } from './schema-guard';
 import { SnapshotCache, snapshotFor } from './snapshot';
 import { speakOnRecord } from './speak';
 import { reviewTicket } from './teammate';
+import { briefInquiry } from './inbound';
 
 
 const ISSUE_KEY = /\b[A-Z][A-Z0-9_]{1,9}-\d+\b/g;
@@ -84,6 +85,10 @@ export async function ingestComment(issueKey: string, commentId: string, opts: {
 
   const type = c.authorAccountType ?? (await jira.accountType(c.authorAccountId));
   const isInternal = type === 'atlassian' && !settings.excludedAuthors.includes(c.authorAccountId);
+  // A customer asks about a commitment on an existing request → Promise brief.
+  if (!isInternal && ctx.isServiceDesk && !prev) {
+    try { const b = await briefInquiry(issueKey, text); if (b.posted) console.log(`[nexura] brief on ${issueKey}: ${b.matches} match(es)`); } catch (e) { console.warn(`[nexura] brief failed: ${String(e)}`); }
+  }
   if (askedNexura && isInternal && !prev) {
     try { await reviewTicket(issueKey, { askedBy: c.authorAccountId }); } catch (e) { console.warn(`[nexura] review failed: ${String(e)}`); }
   }

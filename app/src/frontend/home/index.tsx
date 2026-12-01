@@ -35,7 +35,7 @@ import { byUrgency, call, DraftModal, fmtWhen, GraphModal, PromiseCard, useLiveR
 interface Customer { name: string; total: number; broken: number; atRisk: number }
 interface Activity { id: number; at: string; kind: string; promise_id: string | null; issue_key: string | null; actor: string | null; summary: string | null }
 interface Stats { comments: number; screenedOut: number; extracted: number; promises: number; inputTokens: number; outputTokens: number }
-type Notes = { recorded: boolean; breaks: boolean; pmComments: boolean; coach: boolean; askMissing: boolean };
+type Notes = { recorded: boolean; breaks: boolean; pmComments: boolean; coach: boolean; askMissing: boolean; brief: boolean };
 interface Settings { watchedProjects: string[]; atRiskDays: number; timeZone: string; aiMode: 'llm' | 'rules'; model: string; excludedAuthors: string[]; notes: Notes }
 const NOTE_LABELS: [keyof Notes, string][] = [
   ['recorded', 'Internal note when a promise is recorded on a support ticket'],
@@ -43,6 +43,7 @@ const NOTE_LABELS: [keyof Notes, string][] = [
   ['pmComments', 'Comment on the epic or work item whose change broke customer promises'],
   ['coach', 'Heads-up to the agent when a new promise already conflicts with the plan'],
   ['askMissing', 'Ask the promise maker for a missing date or work item'],
+  ['brief', 'Promise brief when a customer asks about a commitment (emailed request or customer comment)'],
 ];
 type Opt = { label: string; value: string };
 

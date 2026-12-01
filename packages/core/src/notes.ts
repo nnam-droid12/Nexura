@@ -218,3 +218,69 @@ export function reviewNote(
   if (links.nexura) blocks.push(p(link('Open Nexura', links.nexura)));
   return doc(panel(trouble.length ? 'warning' : 'info', ...blocks));
 }
+
+// ---------------- inbound: a customer asks about a commitment ----------------
+export interface BriefMatch { promise: NotePromise; matchedOn: string[] }
+
+export function briefNote(
+  customer: string | null,
+  matches: BriefMatch[],
+  openForCustomer: NotePromise[],
+  links: NoteLinks = {},
+) {
+  const who = customer ?? 'This customer';
+  if (!customer) {
+    return doc(panel('note',
+      p(strong('Promise brief'), t(' • by Nexura')),
+      p(t('This customer seems to be asking about a commitment, but they are not in a customer organization yet, so Nexura cannot check what they were promised.')),
+      p(strong('Next step: '), t('add the reporter to their organization in this service project; Nexura will then brief you on their promises.')),
+    ));
+  }
+  if (!matches.length) {
+    const blocks: AdfBlock[] = [
+      p(strong('Promise brief'), t(' • by Nexura')),
+      p(t(`${who} seems to be asking about a commitment, but no recorded promise matches this message.`)),
+    ];
+    const open = openForCustomer.filter((x) => x.state !== 'dismissed').slice(0, 6);
+    if (open.length) {
+      blocks.push(p(t(`Open promises to ${who}:`)));
+      blocks.push(ul(...open.map((x) => [strong(STATE_WORD[x.state] ?? x.state), t(' — '), em(`“${x.quote}”`), t(` (promised ${promisedPhrase(x)}) on `), issueLink(x.sourceIssueKey, links)])));
+    }
+    blocks.push(p(strong('Next step: '), t('if something was promised outside Jira (a call, an email), confirm it in your reply with a date or release, and Nexura will track it from then on.')));
+    return doc(panel('info', ...blocks));
+  }
+  const worst = matches.some((m) => m.promise.state === 'broken') ? 'broken' : matches.some((m) => m.promise.state === 'at_risk') ? 'at_risk' : 'open';
+  const lead = matches[0]!.promise;
+  const items = matches.slice(0, 5).map((m) => {
+    const x = m.promise;
+    return [
+      strong(STATE_WORD[x.state] ?? x.state), t(' — '), em(`“${x.quote}”`),
+      t(` — promised ${promisedPhrase(x)}, on ${when(x.madeAt)} by `), mention(x.madeBy), t(' on '), issueLink(x.sourceIssueKey, links),
+      ...(x.state === 'broken' || x.state === 'at_risk' ? [t('. '), t(x.stateReason.text)] : []),
+      t(` (matched on: ${m.matchedOn.slice(0, 4).join(', ')})`),
+    ];
+  });
+  const actions: AdfInline[][] = worst === 'broken'
+    ? [
+        [t('Answer honestly: the promise no longer holds. Nexura has drafted the update on '), issueLink(lead.sourceIssueKey, links), t(' ('), strong('Promises panel → Draft customer update'), t(').')],
+        [t('Ask the owner of '), ...dependsOn(lead, links), t(' for a firm new date if the draft has none.')],
+        [t('Do not repeat the old date in your reply.')],
+      ]
+    : worst === 'at_risk'
+      ? [
+          [t('Check with the owner of '), ...dependsOn(lead, links), t(' that the date still holds before replying.')],
+          [t('If it may slip, say so now rather than confirming the old date.')],
+        ]
+      : [
+          [t(`Reply that it is still on track for ${promisedPhrase(lead)}, as promised.`)],
+          [t('Stay consistent: do not give a different date than the one already promised.')],
+        ];
+  return doc(panel(worst === 'broken' ? 'error' : worst === 'at_risk' ? 'warning' : 'success',
+    p(strong('Promise brief'), t(' • by Nexura')),
+    p(t(`${who} is asking about a commitment. Nexura found ${matches.length === 1 ? 'the promise' : `${matches.length} matching promises`}:`)),
+    ul(...items),
+    p(strong('Recommended:')),
+    ol(...actions),
+    ...(links.nexura ? [p(link('Open Nexura', links.nexura))] : []),
+  ));
+}

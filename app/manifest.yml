@@ -42,6 +42,12 @@ modules:
         - avi:jira:unreleased:version
         - avi:jira:moved:version
         - avi:jira:deleted:version
+    - key: nexura-on-issue-created
+      function: onIssueCreated
+      events:
+        - avi:jira:created:issue
+      filter:
+        ignoreSelf: true
     - key: nexura-on-mention
       function: onMention
       events:
@@ -323,6 +329,8 @@ modules:
       timeoutSeconds: 300
     - key: onMention
       handler: index.onMention
+    - key: onIssueCreated
+      handler: index.onIssueCreated
     - key: onIssueLink
       handler: index.onIssueLink
     - key: teammateConsumer

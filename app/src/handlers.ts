@@ -15,7 +15,7 @@ const impact = new Queue({ key: 'nexura-impact' });
 const migrate = new Queue({ key: 'nexura-migrate' });
 const teammate = new Queue({ key: 'nexura-teammate' });
 
-type TeammateJob = { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
+type TeammateJob = { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
 
 interface JiraEvent {
   eventType?: string;
@@ -87,6 +87,14 @@ export async function onVersion(event: JiraEvent): Promise<void> {
   await impact.push({ body: job as unknown as Record<string, unknown> });
 }
 
+/** A new request (e.g. a customer email): if the customer asks about a commitment, brief the agent. */
+export async function onIssueCreated(event: JiraEvent): Promise<void> {
+  const issueKey = event.issue?.key;
+  if (!issueKey) return;
+  const job: TeammateJob = { kind: 'brief', issueKey };
+  await teammate.push({ body: job as unknown as Record<string, unknown>, delayInSeconds: 3 });
+}
+
 /** 8. "@Nexura" in a comment → review. */
 export async function onMention(event: JiraEvent): Promise<void> {
   const issueKey = event.issue?.key;
@@ -135,6 +143,14 @@ export async function impactConsumer(event: AsyncEvent): Promise<void> {
 
 export async function teammateConsumer(event: AsyncEvent): Promise<void> {
   const job = event.body as unknown as TeammateJob;
+  if (job.kind === 'brief') {
+    const { briefNewRequest } = await import('./service/inbound');
+    const { getSettings, isWatched } = await import('./settings');
+    if (!isWatched(await getSettings(), job.issueKey.split('-')[0]!)) return;
+    const r = await briefNewRequest(job.issueKey);
+    console.log(`[nexura] brief new request ${job.issueKey}: ${JSON.stringify(r)}`);
+    return;
+  }
   if (job.kind === 'review') {
     await reviewTicket(job.issueKey, { askedBy: job.askedBy ?? null, ...(job.handBackTo !== undefined ? { handBackTo: job.handBackTo } : {}) });
     console.log(`[nexura] review posted on ${job.issueKey}`);

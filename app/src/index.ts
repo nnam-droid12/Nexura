@@ -12,6 +12,7 @@ export {
   onIssueLink,
   teammateConsumer,
   privacyReport,
+  onIssueCreated,
 } from './handlers';
 export { handler as resolver } from './resolvers';
 export {
