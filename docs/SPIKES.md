@@ -76,6 +76,11 @@ Input: *"…The export bug is fixed in the 3.2 release, and we'll have the SSO w
 - Why not KVS: every screen is a multi-filter, sorted query (customer × state × owner × due window), and impact fan-out is `target IN (…)`. In KVS each of those is a hand-maintained index.
 - Limits to respect: 128 MiB dev / 1 GiB prod, SELECT 5 s timeout, no FKs, one statement per query. Adding `sql` (like `llm`) is a **major version bump**, so add both before Marketplace submission.
 
+## Teamwork Graph in production use (2026-12-01)
+- Persisted queries registered in TWG Labs Query Builder (the REST registration endpoint returned 401 with a classic API token). The query-builder parameter must be renamed from `parameter1` to the `$name` used in the Cypher.
+- Relationship names verified live: `jira_work_item_has_child_jira_work_item`, `jira_work_item_contributes_to_atlassian_goal` (ORB-1 → goal "Enterprise-ready data exports").
+- 🧪 From the graph view (asUser customQuery) the API **intermittently** returns "User is not permitted to query this organization" (~16 of 20 calls on 2026-12-01). Successful calls return the goal correctly. Mitigation: 3 attempts per call, warm-up when the modal opens, and a 60-min last-good cache per work item, with Jira REST as the final fallback. The view never flickers between answers.
+
 ## Other platform findings
 - 🧪 The same admin page has **"Access to Atlassian-hosted AI models" (Enabled, can be disabled by the admin)**. → Nexura must run **rules-only** when LLM access is off: detect the failure, fall back to deterministic extraction, and label promises "possible, confirm?". The page also says 'Some details are hidden because sharing is disabled' → enable distribution in the developer console before judging.
 - 🧪 **`timeoutSeconds` is only allowed on consumer and scheduledTrigger functions** (lint error otherwise). → Long work goes through queues.

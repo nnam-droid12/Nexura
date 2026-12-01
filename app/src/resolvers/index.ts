@@ -26,6 +26,7 @@ import { buildGraph } from './graph';
 import { promiseStatsAction } from '../actions';
 import { demoProjects, demoState, loadDemo, removeDemo, simulateDemo } from '../service/demo';
 import { reviewTicket } from '../service/teammate';
+import { workItemContext } from '../adapters/twg';
 import { kvs } from '@forge/kvs';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
@@ -86,8 +87,17 @@ resolver.define('promise.get', async ({ payload }: Req<{ id: string }>) => toVie
 const graphKey = (accountId?: string) => `nexura:graph-selection:${accountId ?? 'anon'}`;
 
 resolver.define('graph.select', async ({ payload, context }: Req<{ promiseId: string }>) => {
-  await loadForUser(payload.promiseId);
+  const p = await loadForUser(payload.promiseId);
   await kvs.set(graphKey(context.accountId), payload.promiseId);
+  // Warm the Teamwork Graph answer while the modal opens (the Preview API answers intermittently).
+  const key = p.target.workItemKey ?? p.sourceIssueKey;
+  if (context.cloudId && key) {
+    try {
+      const res = await api.asUser().requestJira(route`/rest/api/3/issue/${key}?fields=key`);
+      const id = res.status === 200 ? ((await res.json()) as { id?: string }).id : undefined;
+      if (id) await workItemContext(context.cloudId, id);
+    } catch { /* best effort */ }
+  }
   return { ok: true };
 });
 
