@@ -211,9 +211,9 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     if (await postComment(issueKey, doc, true)) await kvs.set(said, now.toISOString());
   }
 
-  if (analysis.escape && !record.alerts.includes('status:in_progress')) {
-    const moved = await moveToInProgress(issueKey);
-    if (moved) { record.alerts.push('status:in_progress'); await saveEscape(record, nextDue(analysis)); }
+  if (analysis.escape && !record.alerts.some((a) => a.startsWith('status:'))) {
+    const moved = await moveOnOpen(issueKey, analysis.parsed.safety);
+    if (moved) { record.alerts.push(`status:${moved.toLowerCase()}`); await saveEscape(record, nextDue(analysis)); }
   }
 
   const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name ?? 'Unknown customer';
@@ -252,6 +252,10 @@ export async function markMilestone(issueKey: string, key: 'containment' | 'inte
   record.stage = stageOf(record, analysis);
   const fresh = await currentAnalysis(issueKey, at);
   await saveEscape(record, fresh ? nextClock(escapeClocks(record.escape, fresh.world.customers.find((c) => c.id === record.escape.customerId)!.csr, fresh.world.calendar, at))?.dueAt ?? null : null);
+  if (key === 'containment' && record.alerts.some((a) => a === 'status:escalated')) {
+    const moved = await moveTo(issueKey, 'in_progress');
+    if (moved) { record.alerts.push(`status:${moved.toLowerCase()}`); await saveEscape(record, null); }
+  }
   await addActivity({ at: at.toISOString(), kind: 'milestone', promise_id: null, issue_key: issueKey, actor: by, summary: `${issueKey}: ${key === 'containment' ? 'containment confirmed' : key === 'interim' ? 'interim 8D sent' : '8D closed'}.` });
   await notifyChanged([issueKey], 'milestone');
   return record;
@@ -321,21 +325,34 @@ export async function onContainmentTaskChanged(taskKey: string): Promise<{ escap
   return { escape: rec.escape.issueKey, done, total: keys.length, prompted: true };
 }
 
+type Target = 'escalated' | 'in_progress';
+
 /**
- * Move a complaint to its project's "In Progress" status once Nexura has opened the escape.
- * Uses the workflow's own transition; if none fits, or it needs fields, the status is left alone.
+ * Move a complaint to a working status with the workflow's own transition:
+ *  - 'escalated'   → a status named Escalated (safety-related complaints)
+ *  - 'in_progress' → In Progress / Work in progress (or another "in progress" category status that is not waiting/escalated)
+ * Returns the status name moved to, or null when no suitable transition exists (status left alone).
  */
-export async function moveToInProgress(issueKey: string): Promise<boolean> {
+export async function moveTo(issueKey: string, target: Target): Promise<string | null> {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, { headers: { Accept: 'application/json' } });
-  if (res.status !== 200) return false;
+  if (res.status !== 200) return null;
   const j = (await res.json()) as { transitions?: { id: string; name: string; to?: { name?: string; statusCategory?: { key?: string } } }[] };
   const ts = j.transitions ?? [];
-  const pick = ts.find((t) => /^in progress$/i.test(t.to?.name ?? '')) ?? ts.find((t) => /in progress|start|work/i.test(`${t.name} ${t.to?.name ?? ''}`) && t.to?.statusCategory?.key === 'indeterminate') ?? ts.find((t) => t.to?.statusCategory?.key === 'indeterminate' && !/wait|pending|escalat/i.test(t.to?.name ?? ''));
-  if (!pick) { console.log(`[nexura] ${issueKey}: no In Progress transition available (${ts.map((t) => t.to?.name).join(', ')})`); return false; }
+  const to = (t: { to?: { name?: string } }) => t.to?.name ?? '';
+  const pick = target === 'escalated'
+    ? ts.find((t) => /^escalated$/i.test(to(t))) ?? ts.find((t) => /escalat/i.test(`${t.name} ${to(t)}`))
+    : ts.find((t) => /^(in progress|work in progress)$/i.test(to(t))) ?? ts.find((t) => /in progress|start|work/i.test(`${t.name} ${to(t)}`) && t.to?.statusCategory?.key === 'indeterminate' && !/wait|pending|escalat/i.test(to(t)));
+  if (!pick) { console.log(`[nexura] ${issueKey}: no ${target} transition available (${ts.map(to).join(', ')})`); return null; }
   const r = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transition: { id: pick.id } }),
   });
-  if (r.status >= 300) { console.log(`[nexura] ${issueKey}: could not move to ${pick.to?.name}: ${r.status} ${(await r.text()).slice(0, 200)}`); return false; }
-  console.log(`[nexura] ${issueKey}: moved to ${pick.to?.name}`);
-  return true;
+  if (r.status >= 300) { console.log(`[nexura] ${issueKey}: could not move to ${to(pick)}: ${r.status} ${(await r.text()).slice(0, 200)}`); return null; }
+  console.log(`[nexura] ${issueKey}: moved to ${to(pick)}`);
+  return to(pick);
+}
+
+/** Safety-related escapes go to Escalated (falling back to In Progress); others go to In Progress. */
+export async function moveOnOpen(issueKey: string, safety: boolean): Promise<string | null> {
+  if (safety) return (await moveTo(issueKey, 'escalated')) ?? (await moveTo(issueKey, 'in_progress'));
+  return moveTo(issueKey, 'in_progress');
 }
