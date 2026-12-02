@@ -15,7 +15,7 @@ const impact = new Queue({ key: 'nexura-impact' });
 const migrate = new Queue({ key: 'nexura-migrate' });
 const teammate = new Queue({ key: 'nexura-teammate' });
 
-type TeammateJob = { kind: 'escape'; issueKey: string } | { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
+type TeammateJob = { kind: 'bootstrap'; spec: string } | { kind: 'escape'; issueKey: string } | { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
 
 interface JiraEvent {
   eventType?: string;
@@ -130,6 +130,8 @@ export async function recheck(): Promise<void> {
 
 /** Every 5 minutes: customer clocks on open quality escapes (due soon / overdue alerts). */
 export async function clocks(): Promise<void> {
+  const { maybeBootstrap } = await import('./service/bootstrap');
+  await maybeBootstrap();
   const { checkClocks } = await import('./service/escape');
   const r = await checkClocks();
   if (r.checked) console.log(`[nexura] clocks: ${r.checked} open escapes, ${r.alerts} alerts`);
@@ -155,6 +157,11 @@ export async function impactConsumer(event: AsyncEvent): Promise<void> {
 
 export async function teammateConsumer(event: AsyncEvent): Promise<void> {
   const job = event.body as unknown as TeammateJob;
+  if (job.kind === 'bootstrap') {
+    const { runBootstrap } = await import('./service/bootstrap');
+    await runBootstrap(job.spec);
+    return;
+  }
   if (job.kind === 'escape' || job.kind === 'brief') {
     const { getSettings, isQualityProject } = await import('./settings');
     if (isQualityProject(await getSettings(), job.issueKey.split('-')[0]!)) {

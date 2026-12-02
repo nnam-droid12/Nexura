@@ -45,12 +45,12 @@ export const TYPES: TypeSpec[] = [
 // Assets attribute type codes: type 0 = default (defaultTypeId: 0 text, 1 integer, 2 boolean, 6 datetime); type 1 = object reference.
 const DEFAULT_TYPE: Record<string, number> = { text: 0, int: 1, bool: 2, datetime: 6 };
 
-interface Ctx { ws: string; schemaId: string; typeIds: Map<string, string>; attrIds: Map<string, Map<string, string>>; labelAttr: Map<string, string>; refType?: string; log: string[] }
+interface Ctx { who: 'user' | 'app'; ws: string; schemaId: string; typeIds: Map<string, string>; attrIds: Map<string, Map<string, string>>; labelAttr: Map<string, string>; refType?: string; log: string[] }
 
-const call = (ctx: Pick<Ctx, 'ws'>, path: string, init?: { method?: string; body?: unknown }) => assetsCall('user', ctx.ws, path, init);
+const call = (ctx: Pick<Ctx, 'ws' | 'who'>, path: string, init?: { method?: string; body?: unknown }) => assetsCall(ctx.who, ctx.ws, path, init);
 
-async function findSchema(ws: string): Promise<string | null> {
-  const r = await assetsCall('user', ws, 'objectschema/list?maxResults=200');
+async function findSchema(ws: string, who: 'user' | 'app'): Promise<string | null> {
+  const r = await assetsCall(who, ws, 'objectschema/list?maxResults=200');
   const vals = (r.json as { values?: { id: string; objectSchemaKey: string }[] })?.values ?? [];
   return vals.find((s) => s.objectSchemaKey === SCHEMA.key)?.id ?? null;
 }
@@ -91,11 +91,11 @@ async function loadAttrs(ctx: Ctx, typeName: string): Promise<Map<string, string
 }
 
 /** Create (or find) the schema, object types and attributes. */
-export async function ensureAssetsModel(): Promise<Ctx> {
-  const w = await assetsWorkspaceId('user');
+export async function ensureAssetsModel(who: 'user' | 'app' = 'user'): Promise<Ctx> {
+  const w = await assetsWorkspaceId(who);
   if (!w.workspaceId) throw new Error(`Assets is not available on this site (workspace lookup returned ${w.status}).`);
-  const ctx: Ctx = { ws: w.workspaceId, schemaId: '', typeIds: new Map(), attrIds: new Map(), labelAttr: new Map(), log: [] };
-  let schemaId = await findSchema(ctx.ws);
+  const ctx: Ctx = { who, ws: w.workspaceId, schemaId: '', typeIds: new Map(), attrIds: new Map(), labelAttr: new Map(), log: [] };
+  let schemaId = await findSchema(ctx.ws, who);
   if (!schemaId) {
     const r = await call(ctx, 'objectschema/create', { method: 'POST', body: { name: SCHEMA.name, objectSchemaKey: SCHEMA.key, description: SCHEMA.description } });
     schemaId = (r.json as { id?: string })?.id ?? null;
@@ -174,8 +174,8 @@ const REFS_KEY = 'nexura:assets:refs';
  * Publish one phase of a register into Assets. The UI calls the phases in order so each
  * call stays well inside the resolver time limit. Object references are cached between phases.
  */
-export async function publishPhase(phase: Phase, reg: { customers: QCustomer[]; parts: QPart[]; lots: QLot[]; shipments: QShipment[]; stock: QStock[] }): Promise<PublishResult> {
-  const ctx = await ensureAssetsModel();
+export async function publishPhase(phase: Phase, reg: { customers: QCustomer[]; parts: QPart[]; lots: QLot[]; shipments: QShipment[]; stock: QStock[] }, who: 'user' | 'app' = 'user'): Promise<PublishResult> {
+  const ctx = await ensureAssetsModel(who);
   const base = { schemaKey: SCHEMA.key, schemaUrlPath: `/jira/servicedesk/assets/object-schema/${ctx.schemaId}` };
   if (phase === 'model') return { ...base, objects: 0, log: ctx.log };
   const stored = ((await kvs.get(REFS_KEY)) as Record<string, ObjRef> | undefined) ?? {};

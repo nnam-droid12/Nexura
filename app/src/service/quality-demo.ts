@@ -43,10 +43,10 @@ export async function loadQualityDemo(args: { serviceProject: string }): Promise
 }
 
 /** Publish one phase of the demo register to Assets; records the outcome on the demo state. */
-export async function publishDemoPhase(phase: Phase): Promise<PublishResult> {
+export async function publishDemoPhase(phase: Phase, who: 'user' | 'app' = 'user'): Promise<PublishResult> {
   const st = await qualityDemoState();
   const w = demoWorld(st ? new Date(st.loadedAt) : new Date());
-  const r = await publishPhase(phase, w);
+  const r = await publishPhase(phase, w, who);
   if (st) {
     const prev = st.assets && 'objects' in st.assets ? st.assets : { objects: 0, problems: [] as string[] };
     await kvs.set(KEY, { ...st, assets: { objects: (phase === 'model' ? 0 : prev.objects) + r.objects, schemaKey: r.schemaKey, schemaUrlPath: r.schemaUrlPath, problems: [...(phase === 'model' ? [] : prev.problems), ...r.log.filter((l) => /failed|Could not/.test(l))].slice(0, 12) } });
@@ -55,17 +55,18 @@ export async function publishDemoPhase(phase: Phase): Promise<PublishResult> {
 }
 
 /** Raise the sample complaint as a request in the service project (as the signed-in admin). */
-export async function createSampleComplaint(): Promise<{ key: string }> {
+export async function createSampleComplaint(who: 'user' | 'app' = 'user'): Promise<{ key: string }> {
+  const as = () => (who === 'app' ? api.asApp() : api.asUser());
   const st = await qualityDemoState();
   if (!st) throw new Error('Load the demo world first.');
-  const desks = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk?limit=100`, { headers: { Accept: 'application/json' } });
+  const desks = await as().requestJira(route`/rest/servicedeskapi/servicedesk?limit=100`, { headers: { Accept: 'application/json' } });
   const desk = ((await desks.json()) as { values?: { id: string; projectKey: string }[] }).values?.find((d) => d.projectKey === st.serviceProject);
   if (!desk) throw new Error(`${st.serviceProject} is not a service project.`);
-  const types = await api.asUser().requestJira(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype?limit=50`, { headers: { Accept: 'application/json' } });
+  const types = await as().requestJira(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype?limit=50`, { headers: { Accept: 'application/json' } });
   const list = ((await types.json()) as { values?: { id: string; name: string }[] }).values ?? [];
   const rt = list.find((t) => /complaint|quality|problem|issue|report/i.test(t.name)) ?? list.find((t) => /email|question|general/i.test(t.name)) ?? list[0];
   if (!rt) throw new Error('No request type found in the service project.');
-  const res = await api.asUser().requestJira(route`/rest/servicedeskapi/request`, {
+  const res = await as().requestJira(route`/rest/servicedeskapi/request`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({ serviceDeskId: desk.id, requestTypeId: rt.id, requestFieldValues: { summary: DEMO_COMPLAINT.subject, description: DEMO_COMPLAINT.body } }),
   });
