@@ -78,12 +78,16 @@ describe('pipeline with the recorded Haiku output', () => {
 });
 
 describe('extractors', () => {
-  it('rules extractor yields only possible promises (needs confirmation)', async () => {
+  it('rules extractor (no AI) records a clear promise directly', async () => {
     const out = await processComment(comment({ body: 'The export bug will be fixed in the 3.2 release.' }), new RulesExtractor());
     expect(out.extraction?.mode).toBe('rules');
     expect(out.promises).toHaveLength(1);
-    expect(out.promises[0]!.initialState).toBe('needs_confirmation');
+    expect(out.promises[0]!.initialState).toBe('open');
     expect(out.promises[0]!.promisedBy?.date).toBe('2026-12-15');
+  });
+  it('rules extractor leaves hedged promises for a person to confirm', async () => {
+    const out = await processComment(comment({ body: 'Hopefully we can ship the export fix in the 3.2 release.' }), new RulesExtractor());
+    expect(out.promises[0]!.initialState).toBe('needs_confirmation');
   });
 
   it('replay extractor replays recorded output by text hash and labels it', async () => {
@@ -102,7 +106,8 @@ describe('extractors', () => {
     const broken: ExtractorPort = { extract: async () => { throw new Error('LLM access disabled'); } };
     const out = await processComment(comment(), new FallbackExtractor(broken));
     expect(out.extraction).toMatchObject({ mode: 'rules', degradedFrom: 'llm', error: 'LLM access disabled' });
-    expect(out.promises.every((p) => p.initialState === 'needs_confirmation')).toBe(true);
+    // The deterministic rules still find both promises in the sentence, and not the "look into it" non-promise.
+    expect(out.promises.map((p) => p.promisedBy?.date).sort()).toEqual(['2026-11-27', '2026-12-15']);
   });
 });
 

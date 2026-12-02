@@ -7,7 +7,8 @@ Nexura is an Atlassian Forge app for Jira and Jira Service Management. It keeps 
 ## Where your data lives
 - **Nexura runs entirely on Atlassian's Forge platform** ("Runs on Atlassian"). It has no servers of its own and sends **no data outside Atlassian**.
 - Data is stored in Forge storage (Forge SQL and Forge key-value storage) that belongs to your Atlassian site's installation of the app.
-- AI extraction uses **Atlassian-hosted Forge LLMs**. The text of a candidate comment is sent to the Atlassian-hosted model to propose possible promises. Comments that do not look like commitments never reach the model. Site admins can switch AI off (rules-only mode) in Nexura's settings or in Atlassian Administration.
+- **By default Nexura uses no AI at all**: promises are found by deterministic rules running inside your Forge installation.
+- AI-assisted extraction is **optional** and off by default. If an admin turns it on in Nexura's settings, the text of a candidate comment is sent to an **Atlassian-hosted Forge LLM** to propose possible promises; comments that do not look like commitments never reach the model, and Nexura's code still verifies every quote and date. Admins can also block AI for the app in Atlassian Administration.
 
 ## What Nexura stores
 For each promise it records:

@@ -57,11 +57,6 @@ function App() {
 
   return (
     <Stack space="space.200">
-      {data.mode === 'rules' && (
-        <SectionMessage appearance="information" title="Rules-only mode">
-          <Text>AI extraction is off. Matches are shown as possible promises for you to confirm.</Text>
-        </SectionMessage>
-      )}
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
       {active.length === 0 ? (

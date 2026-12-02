@@ -5,7 +5,8 @@
  *  - RULES (no AI at all: pre-filter sentences become low-confidence "possible promises")
  * Whatever the source, every candidate then goes through the verifier.
  */
-import type { CandidateSentence } from './prefilter.js';
+import { hasCommitment, isHedged, isNegated, type CandidateSentence } from './prefilter.js';
+import { findTemporalExpressions } from './temporal.js';
 import type { ExtractedCandidate } from './verifier.js';
 import type { PromiseKind } from './types.js';
 
@@ -125,21 +126,45 @@ export function toolArgsFromChatResponse(res: unknown): unknown {
 
 // ---------------- rules & replay extractors ----------------
 
-/** No-AI extractor. Every pre-filter sentence becomes a low-confidence candidate → "Possible promise, confirm?". */
+/**
+ * Deterministic extractor (no AI). The default: Nexura needs no AI to work.
+ * Splits a qualifying sentence into promise clauses, picks the clause's own time/version phrase,
+ * and scores it. The verifier then decides: clear promises are recorded, hedged/negated/vague ones
+ * become "possible promises" for a person to confirm.
+ */
 export class RulesExtractor implements ExtractorPort {
-  constructor(private readonly confidence = 0.45) {}
   async extract(req: ExtractionRequest): Promise<ExtractionResult> {
-    return {
-      mode: 'rules',
-      model: 'rules',
-      promptVersion: 'rules-v1',
-      candidates: req.candidates.map((c) => ({
-        quote: c.text.replace(/[.!]+$/, ''),
-        ...(c.temporal[0] ? { promisedByRaw: c.temporal[0].raw } : {}),
-        confidence: this.confidence,
-      })),
-    };
+    const candidates: ExtractedCandidate[] = [];
+    for (const c of req.candidates) {
+      for (const clause of splitPromiseClauses(c.text)) {
+        const spans = findTemporalExpressions(clause);
+        if (!spans.length || !hasCommitment(clause)) continue;
+        const specific = spans.filter((s) => s.rule !== 'vague');
+        const raw = (specific[0] ?? spans[0])!.raw;
+        candidates.push({ quote: clause.replace(/[.!]+$/, '').trim(), promisedByRaw: raw, confidence: rulesConfidence(clause, specific.length > 0) });
+      }
+    }
+    return { mode: 'rules', model: 'rules', promptVersion: 'rules-v2', candidates };
   }
+}
+
+const SOFT = /\b(?:should|expect(?:ed|ing)?|anticipate[sd]?|aim(?:ing)?|target(?:ed|ing)?|tentatively|likely)\b/i;
+
+export function rulesConfidence(clause: string, specific: boolean): number {
+  if (isHedged(clause) || isNegated(clause)) return 0.35;
+  if (!specific) return 0.4;
+  return SOFT.test(clause) ? 0.6 : 0.85;
+}
+
+/**
+ * "The export bug is fixed in the 3.2 release, and we'll have the workaround to you by Friday."
+ * → two clauses. Only splits when each part is a promise on its own (commitment + time/version).
+ */
+export function splitPromiseClauses(sentence: string): string[] {
+  const parts = sentence.split(/,?\s+(?:and|but|while|plus)\s+(?=(?:we|i|it|this|that|they|you|the)\b)|;\s+/i).map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2) return [sentence.trim()];
+  const standalone = parts.every((s) => hasCommitment(s) && findTemporalExpressions(s).length > 0);
+  return standalone ? parts : [sentence.trim()];
 }
 
 /** FNV-1a 32-bit, hex. Stable cache/fixture key for a comment text. */

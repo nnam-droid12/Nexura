@@ -92,6 +92,14 @@ function matchesAll(res: RegExp[], s: string): string[] {
   return hits;
 }
 
+/** True if the text contains commitment language (shared with the rules extractor). */
+export function hasCommitment(text: string): boolean {
+  return matchesAll(COMMITMENT, text).length > 0;
+}
+
+export function isHedged(text: string): boolean { return HEDGE.test(text); }
+export function isNegated(text: string): boolean { return NEGATION.test(text); }
+
 export function prefilter(input: PrefilterInput): PrefilterResult {
   const text = input.text ?? '';
   const none = (reason: PrefilterReason): PrefilterResult => ({ pass: false, reason, candidates: [] });

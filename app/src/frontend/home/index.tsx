@@ -441,7 +441,7 @@ function SettingsTab() {
             <Tile label="Sent to AI" value={stats.extracted} />
             <Tile label="Promises recorded" value={stats.promises} />
           </Inline>
-          <Text size="small">{screened}% of comments never reached the model. AI cost so far ≈ ${cost.toFixed(4)} ({stats.inputTokens} in / {stats.outputTokens} out tokens). AI only proposes; every promise is verified by code and every state is decided by rules.</Text>
+          <Text size="small">{screened}% of comments never reached the model. AI cost so far ≈ ${cost.toFixed(4)} ({stats.inputTokens} in / {stats.outputTokens} out tokens; zero in the default rules mode). Every promise is verified by code and every state is decided by rules.</Text>
         </Stack>
       )}
       <Stack space="space.150">
@@ -464,10 +464,10 @@ function SettingsTab() {
             name="ai"
             value={s.aiMode}
             options={[
-              { label: 'AI proposes, code verifies (Forge LLM, Runs on Atlassian)', value: 'llm' },
-              { label: 'Rules only (no AI): matches become possible promises to confirm', value: 'rules' },
+              { label: 'Deterministic rules (default, no AI, no cost): clear promises are recorded, hedged or vague ones are left for you to confirm', value: 'rules' },
+              { label: 'AI-assisted (optional): Atlassian-hosted Forge LLM proposes, and Nexura still verifies every quote and date in code', value: 'llm' },
             ]}
-            onChange={(e) => setS({ ...s, aiMode: (e.target.value as 'llm' | 'rules') ?? 'llm' })}
+            onChange={(e) => setS({ ...s, aiMode: (e.target.value as 'llm' | 'rules') ?? 'rules' })}
           />
         </Box>
         <Stack space="space.075">
