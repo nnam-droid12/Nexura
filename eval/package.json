@@ -1,0 +1,10 @@
+{
+  "name": "nexura-eval",
+  "private": true,
+  "type": "module",
+  "description": "Offline evaluation of Nexura's engine on public Jira data (Atlassian JAC, MongoDB). Uses the same @nexura/core the app ships.",
+  "scripts": {
+    "download": "node download.mjs",
+    "run": "node run.mjs"
+  }
+}
