@@ -15,7 +15,7 @@ const impact = new Queue({ key: 'nexura-impact' });
 const migrate = new Queue({ key: 'nexura-migrate' });
 const teammate = new Queue({ key: 'nexura-teammate' });
 
-type TeammateJob = { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
+type TeammateJob = { kind: 'escape'; issueKey: string } | { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
 
 interface JiraEvent {
   eventType?: string;
@@ -68,6 +68,11 @@ export async function onIssueUpdated(event: JiraEvent): Promise<void> {
   // 3. A link was added on this issue (Jira records it as a 'Link' change): maybe the work item Nexura asked for.
   if ((event.changelog?.items ?? []).some((i) => ['link', 'issuelinks'].includes(String(i.field ?? i.fieldId ?? '').toLowerCase()))) {
     const job: TeammateJob = { kind: 'retarget', issueIds: [], issueKeys: [issueKey] };
+    await teammate.push({ body: job as unknown as Record<string, unknown> });
+  }
+  // Quality complaint edited (e.g. lot number added): re-analyse. The consumer skips unchanged text.
+  if ((event.changelog?.items ?? []).some((i) => ['description', 'summary'].includes(String(i.field ?? i.fieldId ?? '').toLowerCase()))) {
+    const job: TeammateJob = { kind: 'escape', issueKey };
     await teammate.push({ body: job as unknown as Record<string, unknown> });
   }
   const change = normaliseIssueChange(issueKey, event.changelog?.items);
@@ -123,6 +128,13 @@ export async function recheck(): Promise<void> {
   console.log(`[nexura] recheck: ${r.checked} checked, ${r.changed.length} changed`);
 }
 
+/** Every 5 minutes: customer clocks on open quality escapes (due soon / overdue alerts). */
+export async function clocks(): Promise<void> {
+  const { checkClocks } = await import('./service/escape');
+  const r = await checkClocks();
+  if (r.checked) console.log(`[nexura] clocks: ${r.checked} open escapes, ${r.alerts} alerts`);
+}
+
 export async function privacyReport(): Promise<void> {
   const r = await reportPersonalData();
   console.log(`[nexura] personal data report: ${r.reported} accounts reported, ${r.closed} closed and erased`);
@@ -143,6 +155,16 @@ export async function impactConsumer(event: AsyncEvent): Promise<void> {
 
 export async function teammateConsumer(event: AsyncEvent): Promise<void> {
   const job = event.body as unknown as TeammateJob;
+  if (job.kind === 'escape' || job.kind === 'brief') {
+    const { getSettings, isQualityProject } = await import('./settings');
+    if (isQualityProject(await getSettings(), job.issueKey.split('-')[0]!)) {
+      const { analyseComplaint } = await import('./service/escape');
+      const r = await analyseComplaint(job.issueKey);
+      console.log(`[nexura] escape ${job.issueKey}: ${JSON.stringify(r)}`);
+      return;
+    }
+    if (job.kind === 'escape') return;
+  }
   if (job.kind === 'brief') {
     const { briefNewRequest } = await import('./service/inbound');
     const { getSettings, isWatched } = await import('./settings');

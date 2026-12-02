@@ -1,0 +1,250 @@
+/**
+ * Quality escapes inside Jira.
+ *  complaint request created/edited → deterministic analysis → containment tasks →
+ *  internal "Quality escape brief" → clocks watched every few minutes.
+ * No AI anywhere in this path. Every number comes from @nexura/core and the register.
+ */
+import api, { route } from '@forge/api';
+import { kvs } from '@forge/kvs';
+import {
+  adfToText,
+  analyzeEscape,
+  clockAlertNote,
+  civilInZone,
+  escapeBriefNote,
+  escapeClocks,
+  nextClock,
+  textHash,
+  type ActionItem,
+  type EscapeAnalysis,
+  type QualityWorld,
+} from '@nexura/core';
+import { addActivity } from '../db/ledger';
+import { getEscapeByIssue, listEscapes, loadWorld, saveEscape, type EscapeRecord, type EscapeStage, type EscapeTask } from '../db/quality';
+import { getSettings, type QualitySettings } from '../settings';
+import { notifyChanged } from './notify';
+import { ensureSchema } from './schema-guard';
+import { noteLinks, postComment } from './speak';
+
+type Doc = ReturnType<typeof escapeBriefNote>;
+
+export function worldConfig(q: QualitySettings) {
+  return { calendar: { timeZone: q.timeZone, holidays: q.holidays }, policy: { windowHours: q.windowHours, includeMaterial: true } };
+}
+
+interface IssueFacts {
+  key: string;
+  projectKey: string;
+  summary: string;
+  text: string;
+  created: string;
+  reporterEmail?: string;
+  reporterName?: string;
+}
+
+async function issueFacts(issueKey: string): Promise<IssueFacts | null> {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,created,project,reporter`, { headers: { Accept: 'application/json' } });
+  if (res.status !== 200) return null;
+  const j = (await res.json()) as { key: string; fields: { summary?: string; description?: unknown; created?: string; project?: { key?: string }; reporter?: { emailAddress?: string; displayName?: string } } };
+  let reporterEmail = j.fields.reporter?.emailAddress;
+  if (!reporterEmail) {
+    // JSM exposes the customer's email to the service project on the request resource.
+    const r = await api.asApp().requestJira(route`/rest/servicedeskapi/request/${issueKey}`, { headers: { Accept: 'application/json' } });
+    if (r.status === 200) reporterEmail = ((await r.json()) as { reporter?: { emailAddress?: string } }).reporter?.emailAddress;
+  }
+  const summary = j.fields.summary ?? '';
+  return {
+    key: j.key, projectKey: j.fields.project?.key ?? '', summary,
+    text: `${summary}\n${adfToText(j.fields.description as never)}`,
+    created: j.fields.created ? new Date(j.fields.created).toISOString() : new Date().toISOString(),
+    reporterEmail, reporterName: j.fields.reporter?.displayName,
+  };
+}
+
+/** Is there anything quality-related at all? Avoid briefing "please reset my password". */
+const looksLikeComplaint = (a: EscapeAnalysis) => a.parsed.defects.length > 0 || a.parsed.partNos.length > 0 || a.parsed.lotNos.length > 0;
+
+function stageOf(r: Pick<EscapeRecord, 'escape'>, a: EscapeAnalysis): EscapeStage {
+  if (!a.escape) return 'needs_info';
+  if (r.escape.closedAt) return 'closed';
+  if (r.escape.interimAt) return 'interim_sent';
+  if (r.escape.containedAt) return 'contained';
+  return 'containing';
+}
+
+const nextDue = (a: EscapeAnalysis) => nextClock(a.clocks)?.dueAt ?? null;
+
+async function createTask(projectKey: string, issueType: string, complaintKey: string, x: ActionItem, tz: string): Promise<string | null> {
+  const description = {
+    type: 'doc', version: 1,
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: x.detail }] },
+      { type: 'paragraph', content: [{ type: 'text', text: `Containment for ${complaintKey}. Created by Nexura from the traceability register.`, marks: [{ type: 'em' }] }] },
+    ],
+  };
+  const fields: Record<string, unknown> = {
+    project: { key: projectKey },
+    issuetype: { name: issueType },
+    summary: x.title.slice(0, 250),
+    description,
+    labels: ['nexura-containment', `nexura-escape-${complaintKey.toLowerCase()}`],
+  };
+  if (x.dueAt) fields.duedate = civilInZone(x.dueAt, tz);
+  let res = await api.asApp().requestJira(route`/rest/api/3/issue`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ fields }) });
+  if (res.status === 400 && fields.duedate) {
+    // Some screens do not allow the due date: retry without it rather than lose the task.
+    delete fields.duedate;
+    res = await api.asApp().requestJira(route`/rest/api/3/issue`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ fields }) });
+  }
+  if (res.status >= 300) {
+    console.warn(`[nexura] could not create containment task in ${projectKey}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    return null;
+  }
+  const key = ((await res.json()) as { key: string }).key;
+  await api.asApp().requestJira(route`/rest/api/3/issueLink`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: complaintKey } }),
+  });
+  return key;
+}
+
+export interface EscapeResult { status: 'analysed' | 'not_a_complaint' | 'not_found' | 'unchanged'; escapeId?: string; tasks?: number; atRisk?: number }
+
+/** Analyse (or re-analyse) a complaint request. Idempotent: tasks are created once per action key. */
+export async function analyseComplaint(issueKey: string, opts: { force?: boolean; now?: Date; demo?: boolean } = {}): Promise<EscapeResult> {
+  await ensureSchema();
+  const settings = await getSettings();
+  const q = settings.quality;
+  const facts = await issueFacts(issueKey);
+  if (!facts) return { status: 'not_found' };
+  const existing = await getEscapeByIssue(issueKey);
+  if (existing && !opts.force && textHash(existing.text) === textHash(facts.text)) return { status: 'unchanged', escapeId: existing.escape.id };
+
+  const world: QualityWorld = await loadWorld(worldConfig(q));
+  const now = opts.now ?? new Date();
+  const id = existing?.escape.id ?? `ESC-${issueKey}`;
+  const analysis = analyzeEscape({
+    id, text: facts.text, reporterEmail: facts.reporterEmail, reportedAt: existing?.escape.reportedAt ?? facts.created, now, world, issueKey,
+    overrides: existing?.overrides,
+    milestones: existing ? { containedAt: existing.escape.containedAt, interimAt: existing.escape.interimAt, closedAt: existing.escape.closedAt } : undefined,
+  });
+  if (!existing && !looksLikeComplaint(analysis)) return { status: 'not_a_complaint' };
+
+  const record: EscapeRecord = {
+    escape: analysis.escape ?? { id, customerId: '', partNo: '', lotNos: [], defect: analysis.parsed.defects[0] ?? 'other', reportedAt: facts.created, issueKey },
+    stage: 'new',
+    text: facts.text,
+    reporterEmail: facts.reporterEmail,
+    overrides: existing?.overrides,
+    tasks: existing?.tasks ?? [],
+    eightD: existing?.eightD ?? {},
+    sorts: existing?.sorts ?? [],
+    alerts: existing?.alerts ?? [],
+    questions: analysis.questions,
+    demo: existing?.demo ?? opts.demo,
+  };
+  record.stage = stageOf(record, analysis);
+
+  // Containment tasks, once per action.
+  if (q.createTasks && analysis.actions.length) {
+    const target = q.actionsProject || facts.projectKey;
+    const have = new Set(record.tasks.map((t) => t.actionKey));
+    for (const x of analysis.actions) {
+      if (have.has(x.key) || x.key.startsWith('ack:')) continue;
+      const key = await createTask(target, q.taskType, issueKey, x, q.timeZone);
+      if (key) record.tasks.push({ key, actionKey: x.key, title: x.title, kind: x.kind } satisfies EscapeTask);
+    }
+  }
+
+  if (!record.eightD.d2Problem && analysis.escape) {
+    const { draftProblemStatement } = await import('@nexura/core');
+    record.eightD.d2Problem = draftProblemStatement({
+      escape: analysis.escape,
+      part: world.parts.find((p) => p.partNo === analysis.escape!.partNo),
+      customer: world.customers.find((c) => c.id === analysis.escape!.customerId),
+      exposure: analysis.exposure ?? undefined,
+      defectEvidence: analysis.parsed.defectEvidence,
+    });
+  }
+
+  await saveEscape(record, nextDue(analysis));
+
+  // The brief: once per distinct analysis.
+  const links = await noteLinks();
+  const doc: Doc = escapeBriefNote(analysis, world, { ...links, tasks: record.tasks.map((t) => ({ key: t.key, title: t.title })) });
+  const sig = textHash(JSON.stringify([analysis.escape?.lotNos, analysis.exposure?.totals, analysis.parsed.missing, record.tasks.length]));
+  const said = `nexura:said:qbrief:${textHash(issueKey)}:${sig}`;
+  if (!(await kvs.get(said))) {
+    if (await postComment(issueKey, doc, true)) await kvs.set(said, now.toISOString());
+  }
+
+  const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name ?? 'Unknown customer';
+  await addActivity({
+    at: now.toISOString(), kind: 'escape', promise_id: null, issue_key: issueKey, actor: 'nexura',
+    summary: analysis.escape
+      ? `${cust}: ${analysis.escape.defectQty ?? '?'} pcs ${analysis.escape.defect.replace('_', ' ')} on ${analysis.escape.partNo}; ${analysis.exposure?.suspects.length ?? 0} suspect lots, ${(analysis.exposure?.totals.atRisk ?? 0).toLocaleString('en-GB')} pcs at risk; ${record.tasks.length} containment tasks.`
+      : `Possible quality complaint on ${issueKey}: asked for ${analysis.questions.length} missing facts.`,
+  });
+  await notifyChanged([issueKey], 'escape');
+  return { status: 'analysed', escapeId: id, tasks: record.tasks.length, atRisk: analysis.exposure?.totals.atRisk };
+}
+
+/** Current analysis for display (panel, home, Rovo). Recomputed live so clocks are always current. */
+export async function currentAnalysis(issueKey: string, now = new Date()): Promise<{ record: EscapeRecord; analysis: EscapeAnalysis; world: QualityWorld } | null> {
+  await ensureSchema();
+  const record = await getEscapeByIssue(issueKey);
+  if (!record) return null;
+  const q = (await getSettings()).quality;
+  const world = await loadWorld(worldConfig(q));
+  const analysis = analyzeEscape({
+    id: record.escape.id, text: record.text, reporterEmail: record.reporterEmail, reportedAt: record.escape.reportedAt, now, world, issueKey,
+    overrides: record.overrides,
+    milestones: { containedAt: record.escape.containedAt, interimAt: record.escape.interimAt, closedAt: record.escape.closedAt },
+  });
+  return { record, analysis, world };
+}
+
+/** Record a milestone (containment confirmed, interim 8D sent, 8D closed). */
+export async function markMilestone(issueKey: string, key: 'containment' | 'interim' | 'final', by: string, at = new Date()): Promise<EscapeRecord> {
+  const cur = await currentAnalysis(issueKey, at);
+  if (!cur) throw new Error('This request is not a tracked quality escape.');
+  const { record, analysis } = cur;
+  const field = key === 'containment' ? 'containedAt' : key === 'interim' ? 'interimAt' : 'closedAt';
+  record.escape = { ...record.escape, [field]: at.toISOString() };
+  record.stage = stageOf(record, analysis);
+  const fresh = await currentAnalysis(issueKey, at);
+  await saveEscape(record, fresh ? nextClock(escapeClocks(record.escape, fresh.world.customers.find((c) => c.id === record.escape.customerId)!.csr, fresh.world.calendar, at))?.dueAt ?? null : null);
+  await addActivity({ at: at.toISOString(), kind: 'milestone', promise_id: null, issue_key: issueKey, actor: by, summary: `${issueKey}: ${key === 'containment' ? 'containment confirmed' : key === 'interim' ? 'interim 8D sent' : '8D closed'}.` });
+  await notifyChanged([issueKey], 'milestone');
+  return record;
+}
+
+/** Every few minutes: post due-soon / overdue alerts once per clock state. */
+export async function checkClocks(now = new Date()): Promise<{ checked: number; alerts: number }> {
+  await ensureSchema();
+  const q = (await getSettings()).quality;
+  const open = (await listEscapes(1000)).filter((r) => r.stage !== 'closed' && r.escape.customerId);
+  if (!open.length) return { checked: 0, alerts: 0 };
+  const world = await loadWorld(worldConfig(q));
+  let alerts = 0;
+  for (const r of open) {
+    const cust = world.customers.find((c) => c.id === r.escape.customerId);
+    if (!cust || !r.escape.issueKey) continue;
+    const clocks = escapeClocks(r.escape, cust.csr, world.calendar, now);
+    let changed = false;
+    for (const c of clocks) {
+      if (c.state !== 'due_soon' && c.state !== 'overdue') continue;
+      const tag = `${c.key}:${c.state}`;
+      if (r.alerts.includes(tag)) continue;
+      if (await postComment(r.escape.issueKey, clockAlertNote(c, cust.name, world.calendar.timeZone), true)) {
+        r.alerts.push(tag); changed = true; alerts++;
+        await addActivity({ at: now.toISOString(), kind: c.state === 'overdue' ? 'clock_overdue' : 'clock_due_soon', promise_id: null, issue_key: r.escape.issueKey, actor: 'nexura', summary: `${r.escape.issueKey}: ${c.label} ${c.state === 'overdue' ? 'is overdue' : 'is due soon'} (${cust.name}).` });
+      }
+    }
+    if (changed) {
+      await saveEscape(r, nextClock(clocks)?.dueAt ?? null);
+      await notifyChanged([r.escape.issueKey], 'clock');
+    }
+  }
+  return { checked: open.length, alerts };
+}

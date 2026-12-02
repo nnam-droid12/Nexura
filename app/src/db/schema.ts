@@ -91,6 +91,42 @@ export const MIGRATIONS: [string, string][] = [
       INDEX idx_act_at (at)
     )`,
   ],
+  [
+    'v004_quality_register',
+    `CREATE TABLE IF NOT EXISTS q_entities (
+      kind VARCHAR(16) NOT NULL,
+      id VARCHAR(96) NOT NULL,
+      ref1 VARCHAR(96),
+      ref2 VARCHAR(96),
+      at VARCHAR(32),
+      body MEDIUMTEXT NOT NULL,
+      source VARCHAR(16) NOT NULL DEFAULT 'import',
+      updated_at VARCHAR(32) NOT NULL,
+      PRIMARY KEY (kind, id),
+      INDEX idx_q_ref1 (kind, ref1),
+      INDEX idx_q_ref2 (kind, ref2),
+      INDEX idx_q_at (kind, at)
+    )`,
+  ],
+  [
+    'v005_quality_escapes',
+    `CREATE TABLE IF NOT EXISTS q_escapes (
+      id VARCHAR(40) PRIMARY KEY,
+      issue_key VARCHAR(40) NOT NULL,
+      customer_id VARCHAR(64),
+      part_no VARCHAR(64),
+      defect VARCHAR(24),
+      reported_at VARCHAR(32) NOT NULL,
+      stage VARCHAR(24) NOT NULL,
+      next_due_at VARCHAR(32),
+      body MEDIUMTEXT NOT NULL,
+      updated_at VARCHAR(32) NOT NULL,
+      UNIQUE INDEX idx_qe_issue (issue_key),
+      INDEX idx_qe_customer (customer_id),
+      INDEX idx_qe_part (part_no),
+      INDEX idx_qe_due (stage, next_due_at)
+    )`,
+  ],
 ];
 
 export async function runMigrations(): Promise<{ applied: string[] }> {

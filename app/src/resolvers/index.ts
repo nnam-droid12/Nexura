@@ -29,6 +29,7 @@ import { reviewTicket } from '../service/teammate';
 import { workItemContext } from '../adapters/twg';
 import { kvs } from '@forge/kvs';
 import { probeAssets } from '../adapters/assets';
+import { registerQuality } from './quality';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
@@ -272,5 +273,7 @@ resolver.define('demo.simulate', async ({ payload }: Req<{ direction: 'break' | 
   return { state: await simulateDemo(payload.direction === 'restore' ? 'restore' : 'break') };
 });
 resolver.define('demo.remove', async () => { await assertAdmin(); return removeDemo(); });
+
+registerQuality(resolver);
 
 export const handler = resolver.getDefinitions();

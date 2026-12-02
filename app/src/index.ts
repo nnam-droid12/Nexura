@@ -5,6 +5,7 @@ export {
   onVersion,
   onLifecycle,
   recheck,
+  clocks,
   commentConsumer,
   impactConsumer,
   migrateConsumer,

@@ -1,0 +1,149 @@
+/** Quality-escape resolvers: the panel, the Escapes home tab, the demo world and Assets publishing. */
+import api, { route } from '@forge/api';
+import type Resolver from '@forge/resolver';
+import { DEFECT_LABEL, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
+import { listEscapes, loadWorld, type EscapeRecord } from '../db/quality';
+import { analyseComplaint, currentAnalysis, markMilestone, worldConfig } from '../service/escape';
+import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo } from '../service/quality-demo';
+import { PHASES, type Phase } from '../service/assets-sync';
+import { ensureSchema } from '../service/schema-guard';
+import { getSettings } from '../settings';
+
+interface Ctx { accountId?: string; extension?: { issue?: { key?: string } } }
+type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
+
+const n = (x: number) => x.toLocaleString('en-GB');
+
+export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWorld, taskStatus: Record<string, { status: string; done: boolean }> = {}) {
+  const tz = w.calendar.timeZone;
+  const e = a.escape ?? record.escape;
+  const part = w.parts.find((p) => p.partNo === e.partNo);
+  const cust = w.customers.find((c) => c.id === e.customerId);
+  const windowHours = w.policy?.windowHours ?? 48;
+  return {
+    issueKey: e.issueKey ?? record.escape.issueKey,
+    id: e.id,
+    stage: record.stage,
+    customer: cust?.name ?? null,
+    plant: e.plant ?? null,
+    part: part ? { partNo: part.partNo, name: part.name, customerPartNo: part.customerPartNos?.[e.customerId] ?? null, safety: !!part.safety } : (e.partNo ? { partNo: e.partNo, name: '', customerPartNo: null, safety: false } : null),
+    defect: DEFECT_LABEL[e.defect], defectCode: e.defect,
+    defectQty: e.defectQty ?? null,
+    lots: e.lotNos,
+    reportedAt: e.reportedAt,
+    reportedLabel: fmtInstant(e.reportedAt, tz),
+    flags: [a.parsed.safety && 'Safety-related', a.parsed.lineStop && 'Customer line stop', a.parsed.controlledShippingThreat && 'Controlled-shipping threat', (a.recurrence?.afterClosure.length ?? 0) > 0 && 'Repeat after closed 8D'].filter(Boolean) as string[],
+    clocks: a.clocks.map((c) => ({
+      key: c.key, label: c.label, discipline: c.discipline, rule: c.rule, state: c.state,
+      dueLabel: fmtInstant(c.dueAt, tz), dueAt: c.dueAt,
+      remaining: c.state === 'met' || c.state === 'met_late' ? `done ${fmtInstant(c.doneAt!, tz)}` : c.state === 'overdue' ? `overdue by ${formatDuration(-c.remainingMs)}` : `${formatDuration(c.remainingMs)} left`,
+      pctUsed: Math.max(0, Math.min(100, Math.round((1 - c.remainingMs / Math.max(1, Date.parse(c.dueAt) - Date.parse(c.startAt))) * 100))),
+    })),
+    exposure: a.exposure ? {
+      totals: a.exposure.totals,
+      suspects: a.exposure.suspects.map((s) => ({ lotNo: s.lot.lotNo, partNo: s.lot.partNo, qty: s.lot.qty, made: fmtInstant(s.lot.producedAt, tz), line: s.lot.line, tool: s.lot.tool ?? '', why: reasonText(s, windowHours), reported: s.reasons.includes('reported') })),
+      warehouse: a.exposure.warehouse.map((s) => ({ location: s.location, lotNo: s.lotNo, qty: s.qty })),
+      inTransit: a.exposure.inTransit.map((s) => ({ asn: s.asn, lotNo: s.lotNo, qty: s.qty, to: `${w.customers.find((c) => c.id === s.customerId)?.name ?? s.customerId} ${s.plant}`, eta: s.eta ? fmtInstant(s.eta, tz) : '' })),
+      byPlant: a.exposure.byPlant.map((p) => ({ plant: `${w.customers.find((c) => c.id === p.customerId)?.name ?? p.customerId} ${p.plant}`, qty: p.qty, asns: p.asns, lots: p.lotNos })),
+    } : null,
+    scorecard: a.scorecard && a.scorecard.shipped > 0 ? a.scorecard : null,
+    recurrence: (a.recurrence?.samePartDefect ?? []).map((r) => ({ id: r.issueKey ?? r.id, when: fmtInstant(r.reportedAt, tz).split(',')[0], qty: r.defectQty ?? null, closed: r.closedAt ? fmtInstant(r.closedAt, tz).split(',')[0] : null })),
+    sameLine: (a.recurrence?.sameLine ?? []).filter((r) => !(a.recurrence?.samePartDefect ?? []).includes(r)).map((r) => `${r.partNo} ${DEFECT_LABEL[r.defect].toLowerCase()}`),
+    actions: a.actions.map((x) => {
+      const t = record.tasks.find((k) => k.actionKey === x.key);
+      return { key: x.key, kind: x.kind, title: x.title, detail: x.detail, qty: x.qty ?? null, taskKey: t?.key ?? null, status: t ? taskStatus[t.key]?.status ?? null : null, done: t ? !!taskStatus[t.key]?.done : false };
+    }),
+    questions: a.questions,
+    d2: record.eightD.d2Problem ?? null,
+    customerName: cust?.name ?? null,
+    atRiskLabel: a.exposure ? `${n(a.exposure.totals.atRisk)} pcs at risk` : null,
+  };
+}
+
+async function taskStatuses(keys: string[]): Promise<Record<string, { status: string; done: boolean }>> {
+  if (!keys.length) return {};
+  const jql = `key in (${keys.join(',')})`;
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ jql, fields: ['status'], maxResults: 100 }),
+  });
+  if (res.status !== 200) return {};
+  const j = (await res.json()) as { issues?: { key: string; fields: { status?: { name?: string; statusCategory?: { key?: string } } } }[] };
+  return Object.fromEntries((j.issues ?? []).map((i) => [i.key, { status: i.fields.status?.name ?? '', done: i.fields.status?.statusCategory?.key === 'done' }]));
+}
+
+async function assertCanView(issueKey: string): Promise<void> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=key`);
+  if (res.status !== 200) throw new Error('You do not have access to this issue.');
+}
+
+async function assertAdmin(): Promise<void> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`);
+  const j = (await res.json()) as { permissions?: { ADMINISTER?: { havePermission?: boolean } } };
+  if (!j.permissions?.ADMINISTER?.havePermission) throw new Error('Only Jira admins can do this.');
+}
+
+export function registerQuality(resolver: Resolver): void {
+  resolver.define('escape.get', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    const cur = await currentAnalysis(issueKey);
+    if (!cur) return { escape: null };
+    const statuses = await taskStatuses(cur.record.tasks.map((t) => t.key));
+    return { escape: escapeView(cur.record, cur.analysis, cur.world, statuses) };
+  });
+
+  resolver.define('escape.analyse', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    return analyseComplaint(issueKey, { force: true });
+  });
+
+  resolver.define('escape.milestone', async ({ payload, context }: Req<{ issueKey?: string; milestone: 'containment' | 'interim' | 'final' }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    if (!['containment', 'interim', 'final'].includes(payload.milestone)) throw new Error('Unknown milestone.');
+    await markMilestone(issueKey, payload.milestone, context.accountId ?? 'user');
+    return { ok: true };
+  });
+
+  /** The Escapes tab: every escape with live clocks, most urgent first. */
+  resolver.define('escapes.list', async () => {
+    await ensureSchema();
+    const q = (await getSettings()).quality;
+    const [records, world] = await Promise.all([listEscapes(300), loadWorld(worldConfig(q))]);
+    const now = new Date();
+    const rows = records.filter((r) => r.text).map((r) => {
+      const cust = world.customers.find((c) => c.id === r.escape.customerId);
+      const clocks = cust ? escapeClocks(r.escape, cust.csr, world.calendar, now) : [];
+      const next = clocks.filter((c) => !c.doneAt).sort((a, b) => a.remainingMs - b.remainingMs)[0];
+      const part = world.parts.find((p) => p.partNo === r.escape.partNo);
+      return {
+        issueKey: r.escape.issueKey, customer: cust?.name ?? '—', plant: r.escape.plant ?? '', partNo: r.escape.partNo, partName: part?.name ?? '',
+        defect: DEFECT_LABEL[r.escape.defect], qty: r.escape.defectQty ?? null, lots: r.escape.lotNos, stage: r.stage, tasks: r.tasks.length,
+        next: next ? { label: next.label, state: next.state, due: fmtInstant(next.dueAt, world.calendar.timeZone), remaining: next.state === 'overdue' ? `overdue ${formatDuration(-next.remainingMs)}` : `${formatDuration(next.remainingMs)} left`, ms: next.remainingMs } : null,
+        reportedAt: r.escape.reportedAt,
+      };
+    });
+    rows.sort((a, b) => (a.next?.ms ?? Infinity) - (b.next?.ms ?? Infinity));
+    return { rows, register: { parts: world.parts.length, lots: world.lots.length, shipments: world.shipments.length, customers: world.customers.length } };
+  });
+
+  // ---------------- demo world + Assets (admins) ----------------
+  resolver.define('qdemo.status', async () => ({ state: await qualityDemoState(), phases: PHASES }));
+  resolver.define('qdemo.load', async ({ payload }: Req<{ serviceProject: string }>) => {
+    await assertAdmin();
+    if (!payload.serviceProject) throw new Error('Choose the service project where customer complaints arrive.');
+    return { state: await loadQualityDemo({ serviceProject: payload.serviceProject }) };
+  });
+  resolver.define('qdemo.publish', async ({ payload }: Req<{ phase: Phase }>) => {
+    await assertAdmin();
+    if (!PHASES.includes(payload.phase)) throw new Error('Unknown phase.');
+    return publishDemoPhase(payload.phase);
+  });
+  resolver.define('qdemo.sample', async () => { await assertAdmin(); return createSampleComplaint(); });
+  resolver.define('qdemo.remove', async () => { await assertAdmin(); return removeQualityDemo(); });
+}

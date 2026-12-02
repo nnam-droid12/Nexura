@@ -30,6 +30,7 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { view } from '@forge/bridge';
+import { Escapes, QualityDemoCard } from './quality';
 import { byUrgency, call, DraftModal, fmtWhen, GraphModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
 
 interface Customer { name: string; total: number; broken: number; atRisk: number }
@@ -451,6 +452,7 @@ function SettingsTab() {
   const cost = stats ? (stats.inputTokens * 0.5 + stats.outputTokens * 2.5) / 1_000_000 : 0;
   return (
     <Stack space="space.300">
+      <QualityDemoCard />
       <DemoCard />
       <AssetsCheckCard />
       {msg && <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage>}
@@ -517,7 +519,7 @@ function SettingsTab() {
 }
 
 /** Tabs are addressable: /jira/apps/<app>/<env>/insights opens Insights (used by the Rovo agent's chart link). */
-const TAB_PATHS = ['inbox', 'customers', 'insights', 'activity', 'settings'];
+const TAB_PATHS = ['escapes', 'inbox', 'customers', 'insights', 'activity', 'settings'];
 
 function App() {
   const ctx = useProductContext();
@@ -540,15 +542,17 @@ function App() {
   };
   return (
     <Stack space="space.200">
-      <Text>Every promise your team made to a customer, and the ones a plan change just broke.</Text>
+      <Text>Quality escapes from your customers, scoped and on the clock. Every number is computed from your traceability register.</Text>
       <Tabs id="nexura-tabs" selected={tab} onChange={(i: number) => choose(i)}>
         <TabList>
+          <Tab>Escapes</Tab>
           <Tab>Inbox</Tab>
           <Tab>Customers</Tab>
           <Tab>Insights</Tab>
           <Tab>Activity</Tab>
           <Tab>Settings</Tab>
         </TabList>
+        <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Escapes /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Inbox {...(accountId ? { accountId } : {})} /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Customers /></Box></TabPanel>
         <TabPanel><Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}><Insights /></Box></TabPanel>

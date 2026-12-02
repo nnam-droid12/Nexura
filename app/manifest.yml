@@ -71,6 +71,9 @@ modules:
     - key: nexura-privacy
       function: privacyReport
       interval: week
+    - key: nexura-clocks
+      function: clocks
+      interval: fiveMinute
 
   # ---------------- queues: the real work ----------------
   consumer:
@@ -317,6 +320,8 @@ modules:
       handler: index.onLifecycle
     - key: recheck
       handler: index.recheck
+    - key: clocks
+      handler: index.clocks
       timeoutSeconds: 300
     - key: commentConsumer
       handler: index.commentConsumer
@@ -390,3 +395,5 @@ permissions:
     - write:cmdb-type:jira
     - read:cmdb-attribute:jira
     - write:cmdb-attribute:jira
+    - read:cmdb-icon:jira
+    - read:cmdb-config:jira

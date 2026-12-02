@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ForgeReconciler, { Button, ButtonGroup, EmptyState, Heading, Inline, SectionMessage, Spinner, Stack, Text, useProductContext } from '@forge/react';
 import { byUrgency, call, DraftModal, GraphModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
+import { EscapeView, type EscapeViewModel } from '../shared/escape';
 
 interface PanelData { issueKey: string; mode: string; promises: PromiseView[]; latestActivity: number }
 
@@ -14,11 +15,13 @@ function App() {
   const [drafting, setDrafting] = useState<PromiseView | null>(null);
   const [why, setWhy] = useState<PromiseView | null>(null);
   const latest = useRef(0);
+  const [escape, setEscape] = useState<EscapeViewModel | null>(null);
 
   const load = useCallback(async () => {
     if (!issueKey) return;
     try {
-      const d = await call<PanelData>('issue.promises', { issueKey });
+      const [d, q] = await Promise.all([call<PanelData>('issue.promises', { issueKey }), call<{ escape: EscapeViewModel | null }>('escape.get', { issueKey }).catch(() => ({ escape: null }))]);
+      setEscape(q.escape);
       latest.current = d.latestActivity;
       setData(d);
       setError(null);
@@ -48,6 +51,15 @@ function App() {
     return `Re-checked ${r.checked} promise${r.checked === 1 ? '' : 's'} against the current plan; ${r.changed.length} changed.`;
   });
 
+  const milestone = (m: 'containment' | 'interim' | 'final') => run(async () => {
+    await call('escape.milestone', { issueKey, milestone: m });
+    return m === 'containment' ? 'Containment confirmed. The clock is stopped and the time is recorded.' : m === 'interim' ? 'Interim 8D recorded as sent.' : '8D recorded as closed.';
+  });
+  const reanalyse = () => run(async () => {
+    const r = await call<{ status: string; tasks?: number }>('escape.analyse', { issueKey });
+    return r.status === 'analysed' ? `Re-analysed from the request: ${r.tasks ?? 0} containment tasks.` : `Nothing to analyse (${r.status.replace(/_/g, ' ')}).`;
+  });
+
   if (error && !data) return <SectionMessage appearance="error" title="Nexura could not load promises"><Text>{error}</Text></SectionMessage>;
   if (!data) return <Inline alignInline="center"><Spinner label="Loading promises" /></Inline>;
 
@@ -59,7 +71,9 @@ function App() {
     <Stack space="space.200">
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
-      {active.length === 0 ? (
+      {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} onReanalyse={reanalyse} />}
+      {escape && active.length > 0 && <Heading as="h4">Promises made to the customer</Heading>}
+      {escape && active.length === 0 ? null : active.length === 0 ? (
         <EmptyState
           header="No promises on this ticket"
           description="When someone tells a customer when something will happen (“fixed in 3.2”, “by Friday”, “in Q1”), Nexura records it here and warns you if the plan changes."
