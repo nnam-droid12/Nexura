@@ -273,3 +273,37 @@ export async function checkClocks(now = new Date()): Promise<{ checked: number; 
   }
   return { checked: open.length, alerts };
 }
+
+/**
+ * A containment task changed status. When every containment task of an escape is done and the
+ * containment clock is still open, ask the engineer to confirm containment to the customer.
+ * Nexura does not confirm it on its own: telling the customer is a human decision.
+ */
+export async function onContainmentTaskChanged(taskKey: string): Promise<{ escape?: string; done?: number; total?: number; prompted?: boolean }> {
+  await ensureSchema();
+  const rec = (await listEscapes(500)).find((r) => r.tasks.some((t) => t.key === taskKey));
+  if (!rec || !rec.escape.issueKey || rec.escape.containedAt) return {};
+  const keys = rec.tasks.map((t) => t.key);
+  const res = await api.asApp().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ jql: `key in (${keys.join(',')})`, fields: ['status'], maxResults: 100 }),
+  });
+  if (res.status !== 200) return { escape: rec.escape.issueKey };
+  const issues = ((await res.json()) as { issues?: { key: string; fields: { status?: { statusCategory?: { key?: string } } } }[] }).issues ?? [];
+  const done = issues.filter((i) => i.fields.status?.statusCategory?.key === 'done').length;
+  await notifyChanged([rec.escape.issueKey], 'task');
+  if (done < keys.length) return { escape: rec.escape.issueKey, done, total: keys.length };
+  const tag = 'containment:all_tasks_done';
+  if (rec.alerts.includes(tag)) return { escape: rec.escape.issueKey, done, total: keys.length };
+  const { doc, p, strong, t } = await import('@nexura/core');
+  const body = doc({ type: 'panel', attrs: { panelType: 'success' }, content: [
+    p(strong('All containment actions are done'), t(' • by Nexura')),
+    p(t(`${keys.length} of ${keys.length} containment tasks are closed (${keys.join(', ')}). Confirm containment to the customer with the sort results, then press `), strong('Containment confirmed'), t(' in the Nexura panel to stop the clock.')),
+  ] });
+  if (await postComment(rec.escape.issueKey, body as never, true)) {
+    rec.alerts.push(tag);
+    await saveEscape(rec, null);
+    await addActivity({ at: new Date().toISOString(), kind: 'containment_ready', promise_id: null, issue_key: rec.escape.issueKey, actor: 'nexura', summary: `${rec.escape.issueKey}: all ${keys.length} containment tasks done; waiting for the engineer to confirm containment.` });
+  }
+  return { escape: rec.escape.issueKey, done, total: keys.length, prompted: true };
+}

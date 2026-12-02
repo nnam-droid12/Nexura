@@ -1,5 +1,5 @@
-# Nexura — never break a promise you didn't know you made.
-# Codegeist 2026 · Apps for Business Teams
+# Nexura â€” never break a promise you didn't know you made.
+# Codegeist 2026 Â· Apps for Business Teams
 app:
   id: ari:cloud:ecosystem::app/ca4be5b9-3225-4f7e-8956-84e364a814dc
   runtime:
@@ -163,16 +163,23 @@ modules:
   rovo:agent:
     - key: nexura-agent
       name: Nexura
-      description: Remembers every promise made to a customer and tells you which ones a plan change would break, before and after it happens.
+      description: Quality-escape teammate for automotive suppliers. Traces suspect lots, keeps the customer's 8D clocks, checks scorecards and recurrence, and drafts 8D sections from facts.
       icon: resource:rovo;nexura-agent.svg
       prompt: resource:rovo;agent-prompt.md
       conversationStarters:
-        - What have we promised Acme Health?
-        - Which promises are broken or at risk right now?
-        - What breaks if PLAT-33510 moves to 2027-05-21?
-        - Which customers have the most broken promises?
-      followUpPrompt: Suggest one short, concrete follow-up the user is likely to want next (for example drafting the customer update for a broken promise, or checking another date).
+        - Which quality escapes have a clock due soon?
+        - If lot L2611 is bad, where are the parts now?
+        - Has part 7741-B failed like this before?
+        - How close is Halden Motor Works to a red scorecard?
+      followUpPrompt: Suggest one short, concrete follow-up the user is likely to want next (for example tracing a lot, drafting the D3 containment summary, or checking another customer's scorecard).
       actions:
+        - escape-brief
+        - trace-lot
+        - open-escapes
+        - customer-scorecard
+        - recurrence-check
+        - quality-stats
+        - draft-8d-section
         - list-promises
         - customer-promises
         - check-before-reply
@@ -196,8 +203,13 @@ modules:
 
   rovo:mcp:
     - key: nexura-mcp
-      name: Nexura promise keeper
+      name: Nexura quality escapes
       tools:
+        - escape-brief
+        - trace-lot
+        - open-escapes
+        - customer-scorecard
+        - recurrence-check
         - list-promises
         - customer-promises
         - check-before-reply
@@ -205,11 +217,108 @@ modules:
         - promise-stats
 
   action:
+    - key: escape-brief
+      name: Quality escape brief
+      function: actEscapeBrief
+      actionVerb: GET
+      description: One customer quality complaint - part, defect, suspect lots and where their parts are, the customer's containment and 8D clocks, scorecard impact, recurrence and containment tasks. Computed from the traceability register.
+      inputs:
+        issueKey:
+          title: Complaint
+          type: string
+          required: false
+          description: The complaint request key, e.g. KCQ-1. Defaults to the ticket in context.
+    - key: trace-lot
+      name: Trace a production lot
+      function: actTraceLot
+      actionVerb: GET
+      description: If a production lot is bad, every suspect lot (same raw material, or same part, line and tool within a window) and where those parts are now - warehouse, in transit, delivered per customer plant.
+      inputs:
+        lot:
+          title: Lot
+          type: string
+          required: true
+          description: Production lot number, e.g. L2611.
+        windowHours:
+          title: Window hours
+          type: integer
+          required: false
+          description: Optional. Suspect window either side of the lot's production, in hours (default from settings, usually 48).
+    - key: open-escapes
+      name: Open quality escapes
+      function: actOpenEscapes
+      actionVerb: GET
+      description: Lists open customer quality escapes, most urgent clock first, with stage and time left (or overdue) on the next customer milestone. Optionally for one customer.
+      inputs:
+        customer:
+          title: Customer
+          type: string
+          required: false
+          description: Optional. Customer name, e.g. Halden Motor Works.
+    - key: customer-scorecard
+      name: Customer quality scorecard
+      function: actScorecard
+      actionVerb: GET
+      description: A customer's quality scorecard - rejected parts per million (PPM) over their window, green/yellow/red band, rejects by defect, their requirements (CSR) and rejects left before the next band.
+      inputs:
+        customer:
+          title: Customer
+          type: string
+          required: true
+          description: Customer name, e.g. Halden Motor Works.
+    - key: recurrence-check
+      name: Recurrence check
+      function: actRecurrence
+      actionVerb: GET
+      description: Has this part failed before? Earlier escapes for a part (ours or the customer's number), when their 8Ds closed, same-line escapes, and whether the defect came back after a closed 8D.
+      inputs:
+        part:
+          title: Part
+          type: string
+          required: true
+          description: Our part number (e.g. 7741-B) or the customer's (e.g. HM-55102-A).
+        defect:
+          title: Defect code
+          type: string
+          required: false
+          description: Optional. One of crack, burr, dimensional, missing_feature, weld, thread, corrosion, contamination, mixed_parts, label, cosmetic, porosity.
+        lookbackDays:
+          title: Lookback days
+          type: integer
+          required: false
+          description: Optional. How far back to look (default 365).
+    - key: quality-stats
+      name: Quality escape statistics
+      function: actQualityStats
+      actionVerb: GET
+      description: Aggregated escape statistics for insights, grouped by defect type, production line, customer or month, plus every customer's current PPM band.
+      inputs:
+        groupBy:
+          title: Group by
+          type: string
+          required: false
+          description: One of defect (default), line, customer, month.
+    - key: draft-8d-section
+      name: Draft an 8D section
+      function: actDraft8D
+      actionVerb: GET
+      description: Drafts the D2 problem description (5W2H) or the D3 interim containment summary of an 8D report for a complaint, using only recorded facts. Nothing is sent or saved; the engineer reviews it.
+      inputs:
+        issueKey:
+          title: Complaint
+          type: string
+          required: false
+          description: The complaint request key, e.g. KCQ-1. Defaults to the ticket in context.
+        section:
+          title: Section
+          type: string
+          required: false
+          description: D2 (default) or D3.
     - key: list-promises
       name: List customer promises
       function: actListPromises
       actionVerb: GET
-      description: Lists promises made to customers from the Nexura ledger, most urgent first (broken, at risk, possible, on track). Filter by state, customer organization, or due window. Each result has the exact quote, promised date, state, reason and ticket link.
+      description: Lists promises made to customers from the Nexura ledger, most urgent first (broken, at risk, possible, on track). Filter by state, customer organization, or due window. Each result has the exact quote, promised date, state, reason and.
       inputs:
         state:
           title: State
@@ -308,6 +417,20 @@ modules:
           description: Optional first name to greet.
 
   function:
+    - key: actEscapeBrief
+      handler: index.escapeBriefAction
+    - key: actTraceLot
+      handler: index.traceLotAction
+    - key: actOpenEscapes
+      handler: index.openEscapesAction
+    - key: actScorecard
+      handler: index.scorecardAction
+    - key: actRecurrence
+      handler: index.recurrenceAction
+    - key: actQualityStats
+      handler: index.qualityStatsAction
+    - key: actDraft8D
+      handler: index.draft8DAction
     - key: onComment
       handler: index.onComment
     - key: onCommentDeleted

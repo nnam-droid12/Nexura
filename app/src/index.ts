@@ -24,4 +24,13 @@ export {
   promiseStatsAction,
   draftCustomerUpdateAction,
 } from './actions';
+export {
+  escapeBriefAction,
+  traceLotAction,
+  openEscapesAction,
+  scorecardAction,
+  recurrenceAction,
+  qualityStatsAction,
+  draft8DAction,
+} from './actions-quality';
 export { contextStatus } from './service/issue-props';

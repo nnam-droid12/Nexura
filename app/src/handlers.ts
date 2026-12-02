@@ -15,7 +15,7 @@ const impact = new Queue({ key: 'nexura-impact' });
 const migrate = new Queue({ key: 'nexura-migrate' });
 const teammate = new Queue({ key: 'nexura-teammate' });
 
-type TeammateJob = { kind: 'bootstrap'; spec: string } | { kind: 'escape'; issueKey: string } | { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
+type TeammateJob = { kind: 'task'; issueKey: string } | { kind: 'bootstrap'; spec: string } | { kind: 'escape'; issueKey: string } | { kind: 'brief'; issueKey: string } | { kind: 'retarget'; issueIds: string[]; issueKeys?: string[] } | { kind: 'review'; issueKey: string; askedBy?: string | null; handBackTo?: string | null };
 
 interface JiraEvent {
   eventType?: string;
@@ -68,6 +68,11 @@ export async function onIssueUpdated(event: JiraEvent): Promise<void> {
   // 3. A link was added on this issue (Jira records it as a 'Link' change): maybe the work item Nexura asked for.
   if ((event.changelog?.items ?? []).some((i) => ['link', 'issuelinks'].includes(String(i.field ?? i.fieldId ?? '').toLowerCase()))) {
     const job: TeammateJob = { kind: 'retarget', issueIds: [], issueKeys: [issueKey] };
+    await teammate.push({ body: job as unknown as Record<string, unknown> });
+  }
+  // A containment task moved: maybe containment is complete.
+  if ((event.changelog?.items ?? []).some((i) => String(i.field ?? i.fieldId ?? '').toLowerCase() === 'status')) {
+    const job: TeammateJob = { kind: 'task', issueKey };
     await teammate.push({ body: job as unknown as Record<string, unknown> });
   }
   // Quality complaint edited (e.g. lot number added): re-analyse. The consumer skips unchanged text.
@@ -157,6 +162,12 @@ export async function impactConsumer(event: AsyncEvent): Promise<void> {
 
 export async function teammateConsumer(event: AsyncEvent): Promise<void> {
   const job = event.body as unknown as TeammateJob;
+  if (job.kind === 'task') {
+    const { onContainmentTaskChanged } = await import('./service/escape');
+    const r = await onContainmentTaskChanged(job.issueKey);
+    if (r.escape) console.log(`[nexura] containment task ${job.issueKey}: ${JSON.stringify(r)}`);
+    return;
+  }
   if (job.kind === 'bootstrap') {
     const { runBootstrap } = await import('./service/bootstrap');
     await runBootstrap(job.spec);
