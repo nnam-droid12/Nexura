@@ -7,10 +7,11 @@
 import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { PHASES } from './assets-sync';
-import { createSampleComplaint, loadQualityDemo, publishDemoPhase } from './quality-demo';
+import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState } from './quality-demo';
+import { analyseComplaint } from './escape';
 
 const teammate = new Queue({ key: 'nexura-teammate' });
-const doneKey = (spec: string) => `nexura:bootstrap:${spec.replace(/[^A-Za-z0-9:,_-]/g, '_')}`;
+const doneKey = (spec: string) => `nexura:bootstrap:${spec.replace(/[^A-Za-z0-9_-]/g, '_')}`;
 
 export function parseSpec(spec: string): { project: string; steps: string[] } {
   const [project, steps] = spec.split(':');
@@ -58,6 +59,14 @@ export async function runBootstrap(spec: string): Promise<void> {
     } catch (e) {
       out.sample = { error: e instanceof Error ? e.message : String(e) };
       console.warn(`[nexura] bootstrap sample failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (steps.includes('analyse')) {
+    const key = (await qualityDemoState())?.sampleKey;
+    if (key) {
+      const r = await analyseComplaint(key, { force: true });
+      out.analyse = { key, ...r };
+      console.log(`[nexura] bootstrap analyse ${key}: ${JSON.stringify(r)}`);
     }
   }
   await kvs.set(doneKey(spec), { state: 'done', at: new Date().toISOString(), out });

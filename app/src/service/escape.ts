@@ -74,7 +74,30 @@ function stageOf(r: Pick<EscapeRecord, 'escape'>, a: EscapeAnalysis): EscapeStag
 
 const nextDue = (a: EscapeAnalysis) => nextClock(a.clocks)?.dueAt ?? null;
 
+interface TypeChoice { id: string; name: string; subtask: boolean }
+
+/**
+ * Which issue type to use for containment work in a project: the configured name if it exists;
+ * otherwise a sub-task type (when the tasks live under the complaint itself), else a task-like type.
+ */
+async function chooseIssueType(projectKey: string, preferred: string, underComplaint: boolean): Promise<TypeChoice | null> {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes?maxResults=100`, { headers: { Accept: 'application/json' } });
+  if (res.status !== 200) return null;
+  const j = (await res.json()) as { issueTypes?: { id: string; name: string; subtask: boolean }[]; values?: { id: string; name: string; subtask: boolean }[] };
+  const types = j.issueTypes ?? j.values ?? [];
+  const exact = types.find((t) => t.name.toLowerCase() === preferred.toLowerCase());
+  if (exact) return exact;
+  if (underComplaint) {
+    const sub = types.find((t) => t.subtask);
+    if (sub) return sub;
+  }
+  return types.find((t) => !t.subtask && /task/i.test(t.name)) ?? types.find((t) => !t.subtask) ?? null;
+}
+
 async function createTask(projectKey: string, issueType: string, complaintKey: string, x: ActionItem, tz: string): Promise<string | null> {
+  const underComplaint = projectKey === complaintKey.split('-')[0];
+  const type = await chooseIssueType(projectKey, issueType, underComplaint);
+  if (!type) { console.warn(`[nexura] no usable issue type for containment tasks in ${projectKey}`); return null; }
   const description = {
     type: 'doc', version: 1,
     content: [
@@ -84,10 +107,11 @@ async function createTask(projectKey: string, issueType: string, complaintKey: s
   };
   const fields: Record<string, unknown> = {
     project: { key: projectKey },
-    issuetype: { name: issueType },
+    issuetype: { id: type.id },
     summary: x.title.slice(0, 250),
     description,
     labels: ['nexura-containment', `nexura-escape-${complaintKey.toLowerCase()}`],
+    ...(type.subtask ? { parent: { key: complaintKey } } : {}),
   };
   if (x.dueAt) fields.duedate = civilInZone(x.dueAt, tz);
   let res = await api.asApp().requestJira(route`/rest/api/3/issue`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ fields }) });
@@ -101,6 +125,7 @@ async function createTask(projectKey: string, issueType: string, complaintKey: s
     return null;
   }
   const key = ((await res.json()) as { key: string }).key;
+  if (type.subtask) return key; // already under the complaint
   await api.asApp().requestJira(route`/rest/api/3/issueLink`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: complaintKey } }),
@@ -223,7 +248,7 @@ export async function markMilestone(issueKey: string, key: 'containment' | 'inte
 export async function checkClocks(now = new Date()): Promise<{ checked: number; alerts: number }> {
   await ensureSchema();
   const q = (await getSettings()).quality;
-  const open = (await listEscapes(1000)).filter((r) => r.stage !== 'closed' && r.escape.customerId);
+  const open = (await listEscapes(1000)).filter((r) => r.stage !== 'closed' && r.escape.customerId && r.text);
   if (!open.length) return { checked: 0, alerts: 0 };
   const world = await loadWorld(worldConfig(q));
   let alerts = 0;

@@ -12,6 +12,8 @@ type Source = 'demo' | 'import' | 'assets';
 interface EntityRow { kind: string; id: string; body: string; source: string }
 
 const now = () => new Date().toISOString();
+/** Forge SQL does not accept a bound LIMIT: inline a clamped integer instead. */
+const lim = (n: number) => Math.max(1, Math.min(50000, Math.floor(Number(n) || 1)));
 
 function keyOf(kind: EntityKind, e: unknown): { id: string; ref1?: string; ref2?: string; at?: string } {
   switch (kind) {
@@ -37,7 +39,7 @@ export async function upsertEntities(kind: EntityKind, items: unknown[], source:
 }
 
 export async function listEntities<T>(kind: EntityKind, limit = 20000): Promise<T[]> {
-  const res = await sql.prepare<EntityRow>('SELECT kind, id, body, source FROM q_entities WHERE kind = ? LIMIT ?').bindParams(kind, limit).execute();
+  const res = await sql.prepare<EntityRow>(`SELECT kind, id, body, source FROM q_entities WHERE kind = ? LIMIT ${lim(limit)}`).bindParams(kind).execute();
   return res.rows.map((r) => JSON.parse(r.body) as T);
 }
 
@@ -88,7 +90,7 @@ export async function getEscapeByIssue(issueKey: string): Promise<EscapeRecord |
 }
 
 export async function listEscapes(limit = 500): Promise<EscapeRecord[]> {
-  const res = await sql.prepare<EscapeRow>('SELECT id, body FROM q_escapes ORDER BY reported_at DESC LIMIT ?').bindParams(limit).execute();
+  const res = await sql.prepare<EscapeRow>(`SELECT id, body FROM q_escapes ORDER BY reported_at DESC LIMIT ${lim(limit)}`).execute();
   return res.rows.map((r) => JSON.parse(r.body) as EscapeRecord);
 }
 

@@ -11,7 +11,7 @@ import type { QCustomer, QLot, QPart, QShipment, QStock } from '@nexura/core';
 import { kvs } from '@forge/kvs';
 import { assetsCall, assetsWorkspaceId } from '../adapters/assets';
 
-export const SCHEMA = { name: 'Nexura Quality', key: 'NXQ', description: 'Traceability register for quality escapes: customers, plants, parts, production lines, raw-material lots, production lots and shipments. Maintained by Nexura.' };
+export const SCHEMA = { name: 'Nexura Quality', key: 'NXQ', description: 'Traceability register for quality escapes (Nexura)' };
 
 type AttrSpec = { name: string; kind: 'text' | 'int' | 'bool' | 'datetime' | 'ref'; ref?: string; multi?: boolean };
 type TypeSpec = { name: string; icon: string[]; description: string; attrs: AttrSpec[] };
@@ -106,7 +106,7 @@ export async function ensureAssetsModel(who: 'user' | 'app' = 'user'): Promise<C
   await loadTypes(ctx);
   for (const t of TYPES) {
     if (!ctx.typeIds.has(t.name)) {
-      const r = await call(ctx, 'objecttype/create', { method: 'POST', body: { name: t.name, description: t.description, iconId: await iconId(ctx, t.icon), objectSchemaId: ctx.schemaId } });
+      const r = await call(ctx, 'objecttype/create', { method: 'POST', body: { name: t.name, description: t.description.slice(0, 60), iconId: await iconId(ctx, t.icon), objectSchemaId: ctx.schemaId } });
       const id = (r.json as { id?: string })?.id;
       if (!id) throw new Error(`Could not create object type ${t.name} (${r.status}): ${r.text ?? JSON.stringify(r.json).slice(0, 200)}`);
       ctx.typeIds.set(t.name, String(id));
