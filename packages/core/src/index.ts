@@ -13,3 +13,4 @@ export * from './notes.js';
 export * from './whatif.js';
 export * from './ask.js';
 export * from './inquiry.js';
+export * from './quality/index.js';

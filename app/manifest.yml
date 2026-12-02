@@ -381,3 +381,12 @@ permissions:
     - read:graph:version:jira
     - read:graph:goal:atlassian
     - report:personal-data
+    - read:cmdb-object:jira
+    - write:cmdb-object:jira
+    - read:cmdb-schema:jira
+    - write:cmdb-schema:jira
+    - delete:cmdb-schema:jira
+    - read:cmdb-type:jira
+    - write:cmdb-type:jira
+    - read:cmdb-attribute:jira
+    - write:cmdb-attribute:jira

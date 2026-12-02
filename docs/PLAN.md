@@ -1,5 +1,51 @@
 # Nexura — Engineering Plan
 
+> **v2 (2026-12-02): Nexura becomes a quality-escape command centre for automotive suppliers.**
+> Codegeist 2026 · **Apps for Specialized Industries** (automotive / manufacturing) · bonus targets: Rovo Agents (assignable), MCP, Teamwork Graph, Runs on Atlassian, Marketplace.
+> Deadline **2026-12-22 12:00 PST**. We submit **2026-12-21**. The video is recorded around 2026-12-15.
+
+## 0. The product (v2)
+
+**Persona:** the supplier quality engineer (SQE) at a Tier-1/Tier-2 automotive parts supplier.
+
+**The moment:** a customer (an OEM plant) emails that it found defective parts: *"40 cracked brackets, part 7741-B, lot L2611, photos attached. Containment within 24 h or we start controlled shipping."* Today the supplier works it out by hand from email, spreadsheets and phone calls:
+- which other lots and shipments are suspect;
+- where those parts are now;
+- which deadlines the customer's requirements impose;
+- whether the defect has happened before;
+- what it does to the supplier's scorecard.
+
+**Nexura does it in seconds, deterministically (no AI cost), inside Jira:**
+1. **Complaint in.** Email → JSM request. Nexura reads the part numbers (supplier's or the customer's own), lots, defect quantity and defect type with code, against the supplier's catalogue.
+2. **Containment scope.** Lot genealogy covers the same material (coil or heat) and the same line/tool inside the suspect window. Nexura finds every suspect lot and where its parts are now (FG warehouse, in transit by shipping notice, delivered by customer plant), with quantities.
+3. **Customer clocks.** These are the customer-specific requirements (CSR): containment within N hours, interim 8D within N working days, final 8D within N days. Each is shown as a live clock with due-soon and overdue states. Working days skip weekends and plant holidays.
+4. **Scorecard impact.** Rejects ÷ shipped × 10⁶ = PPM (parts per million), before and after this complaint, against the customer's green, yellow and red bands.
+5. **Recurrence.** Same part, defect or line in the last N days. A recurrence after a closed 8D is flagged as an *ineffective corrective action*.
+6. **Escape brief.** An internal note on the request with the immediate actions (quarantine, stop in-transit shipping notices, sort at the customer's plant, notify the line lead). It also creates one containment task per location.
+7. **Promises to the customer are tracked.** This is the v1 engine: "containment will be in place by Friday" becomes a tracked promise linked to the containment tasks. A slip is flagged with an honest draft update.
+8. **The 8D on a board, human in the loop.** Received → Containing → Agent drafting → Engineer review → Sent to customer → Verified. The Nexura Rovo agent, assigned to the work item, drafts D2 (5W2H problem statement) and the D4 candidates from the evidence. A human approves.
+9. **Gates.** A Forge workflow validator (Preview) blocks closing an 8D without verified effectiveness (D6), and blocks releasing a lot that is on hold without sort results.
+10. **8D report** rendered from the facts. A Confluence page is a stretch goal.
+11. **Rovo and MCP.** Ask about lots, exposure, clocks, scorecards and recurrence. Every answer is computed by the same deterministic core.
+12. **Teamwork Graph.** Complaint → part → lot → line → shipments → customer, plus the goal "PPM < 50".
+
+**Data source:** Nexura's own register (Forge SQL): parts, lots (with genealogy), shipments, stock, customers with CSR, and shipped volumes. It is loaded by **CSV import**, the way a supplier exports from its ERP or MES, and by the demo loader. Assets sync is optional or stretch: Forge `asApp` Assets calls are reported to fail (ECO-1808), and a judge's fresh site would not have our schema anyway.
+
+**Principle:** *code keeps the clock*. Every number Nexura shows is computed by tested deterministic code. Rovo explains and drafts, and a human approves anything that leaves the company.
+
+### v2 build order
+1. Core `quality/`: types, calendar, complaint parser, defect taxonomy, traceability and exposure, CSR clocks, PPM, recurrence, immediate actions, 8D model and gate rules, ADF notes, 8D report. All with tests.
+2. App: SQL tables plus CSV import; complaint ingest → brief, tasks and clocks; hourly clock check; issue panel (escape view); home page (Escapes, Traceability, Scorecards, Promises, Settings).
+3. Demo world (fictional supplier and OEM, names checked) plus a one-click loader.
+4. Workflow validator gates; Rovo agent v2 (prompt, actions, skill); MCP tools.
+5. Assignable-agent board flow; Teamwork Graph; Confluence 8D page (stretch).
+6. README, privacy, scopes, diagrams; production deploy; fresh-install test on `nexura-quality`; video; Devpost.
+
+---
+
+# v1 plan (kept for history)
+
+
 > *Never break a promise you didn't know you made.*
 > Codegeist 2026 · Apps for Business Teams · bonus targets: Rovo Agents, MCP, Teamwork Graph, Marketplace.
 > Deadline **2026-12-22 12:00 PST** — we submit **2026-12-21**.

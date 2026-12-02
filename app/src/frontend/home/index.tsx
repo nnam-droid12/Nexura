@@ -403,6 +403,27 @@ function DemoCard() {
   );
 }
 
+function AssetsCheckCard() {
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<string | null>(null);
+  const run = async (tryWrite: boolean) => {
+    setBusy(true); setOut(null);
+    try { setOut(JSON.stringify(await call<Record<string, unknown>>('assets.probe', { tryWrite }), null, 2)); }
+    catch (e) { setOut(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Assets check</Heading>
+      <Text>Checks what Nexura can do with Jira Service Management Assets on this site, as the app and as you. The write test creates a temporary schema and deletes it straight away.</Text>
+      <ButtonGroup>
+        <Button isDisabled={busy} onClick={() => run(false)}>{busy ? 'Checking…' : 'Check Assets access'}</Button>
+        <Button appearance="subtle" isDisabled={busy} onClick={() => run(true)}>Check, including a write test</Button>
+      </ButtonGroup>
+      {out && <Box xcss={xcss({ backgroundColor: 'color.background.neutral', padding: 'space.100', borderRadius: 'radius.small' })}><Text>{out}</Text></Box>}
+    </Stack>
+  );
+}
+
 // ---------------- Settings ----------------
 
 function SettingsTab() {
@@ -431,6 +452,7 @@ function SettingsTab() {
   return (
     <Stack space="space.300">
       <DemoCard />
+      <AssetsCheckCard />
       {msg && <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage>}
       {stats && (
         <Stack space="space.100">

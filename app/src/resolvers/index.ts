@@ -28,6 +28,7 @@ import { demoProjects, demoState, loadDemo, removeDemo, simulateDemo } from '../
 import { reviewTicket } from '../service/teammate';
 import { workItemContext } from '../adapters/twg';
 import { kvs } from '@forge/kvs';
+import { probeAssets } from '../adapters/assets';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string }; project?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
@@ -251,6 +252,11 @@ resolver.define('admin.purge', async ({ payload }: Req<{ confirm: string }>) => 
   await ensureSchema();
   await purgeAll();
   return { purged: true };
+});
+
+resolver.define('assets.probe', async ({ payload }: Req<{ tryWrite?: boolean }>) => {
+  await assertAdmin();
+  return probeAssets({ tryWrite: payload.tryWrite === true });
 });
 
 // ---------------- demo scenario (admins) ----------------
