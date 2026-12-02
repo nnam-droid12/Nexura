@@ -160,9 +160,18 @@ modules:
         function: resolver
 
   # ---------------- Rovo: agent, actions (= MCP tools), skill ----------------
+  jira:workflowValidator:
+    - key: nexura-8d-gate
+      name: Nexura 8D closure gate
+      description: Blocks closing a quality escape until containment is confirmed and the 8D is complete (verified root cause, proven effectiveness, PFMEA and control plan updated).
+      function: gate8d
+      projectTypes:
+        - company-managed
+        - team-managed
+
   rovo:agent:
     - key: nexura-agent
-      name: Nexura
+      name: Nexura Quality Agent
       description: Quality-escape teammate for automotive suppliers. Traces suspect lots, keeps the customer's 8D clocks, checks scorecards and recurrence, and drafts 8D sections from facts.
       icon: resource:rovo;nexura-agent.svg
       prompt: resource:rovo;agent-prompt.md
@@ -417,6 +426,8 @@ modules:
           description: Optional first name to greet.
 
   function:
+    - key: gate8d
+      handler: index.gate8d
     - key: actEscapeBrief
       handler: index.escapeBriefAction
     - key: actTraceLot

@@ -156,9 +156,9 @@ describe('scorecard', () => {
 describe('recurrence', () => {
   it('flags the same defect after a closed 8D as an ineffective corrective action', () => {
     const r = recurrence({ partNo: '7741-B', defect: 'crack', line: 'Press Line 3', reportedAt: NOW }, W.escapes);
-    expect(r.samePartDefect.map((e) => e.id)).toEqual(['ESC-HIST-1']);
-    expect(r.afterClosure.map((e) => e.id)).toEqual(['ESC-HIST-1']);
-    expect(r.sameLine.map((e) => e.id)).toEqual(['ESC-HIST-1']);
+    expect(r.samePartDefect.map((e) => e.id)).toEqual(['8D-2026-031']);
+    expect(r.afterClosure.map((e) => e.id)).toEqual(['8D-2026-031']);
+    expect(r.sameLine.map((e) => e.id)).toEqual(['8D-2026-031']);
   });
 });
 
@@ -218,5 +218,30 @@ describe('end to end: the demo complaint', () => {
   });
   it('formats times in the plant timezone', () => {
     expect(fmtInstant('2027-07-01T08:00:00Z', 'Europe/London')).toBe('Thu 1 Jul, 09:00');
+  });
+});
+
+describe('label barcodes', () => {
+  const GS = '\u001d', RS = '\u001e', EOT = '\u0004';
+  it('reads an ISO/IEC 15434 2D label envelope', async () => {
+    const { parseLabel } = await import('../src/index.js');
+    const f = parseLabel([`[)>${RS}06${GS}PHM-55102-A${GS}Q240${GS}1TL2611${GS}V40217${GS}S000771234${RS}${EOT}`], { lots: W.lots.map((l) => l.lotNo) });
+    expect(f).toMatchObject({ partNo: 'HM-55102-A', qty: 240, lotNo: 'L2611', supplier: '40217', serial: '000771234' });
+  });
+  it('reads linear barcodes, including a bare lot number', async () => {
+    const { parseLabel } = await import('../src/index.js');
+    const f = parseLabel(['PHM-55102-A', 'Q240', 'L2612'], { lots: W.lots.map((l) => l.lotNo) });
+    expect(f).toMatchObject({ partNo: 'HM-55102-A', qty: 240, lotNo: 'L2612' });
+  });
+  it('fills a missing lot from the label and flags a disagreement', () => {
+    const text = 'We found 40 cracked brackets on part HM-55102-A at Sunderland Assembly. Photos attached.';
+    const a = analyzeEscape({ id: 'E', text, reportedAt: NOW, now: NOW, world: W, labels: [{ file: 'IMG_2041.jpg', facts: { lotNo: 'L2611', partNo: 'HM-55102-A', raw: [] } }] });
+    expect(a.escape!.lotNos).toEqual(['L2611']);
+    expect(a.exposure!.totals.atRisk).toBe(17400);
+    expect(a.questions.join(' ')).not.toMatch(/lot/);
+    expect(adfPlain(escapeBriefNote(a, W))).toContain('IMG_2041.jpg: part HM-55102-A · lot L2611');
+    const b = analyzeEscape({ id: 'E', text: DEMO_COMPLAINT.body, reportedAt: NOW, now: NOW, world: W, labels: [{ file: 'IMG_2042.jpg', facts: { lotNo: 'L2612', raw: [] } }] });
+    expect(b.labelCheck.mismatches[0]).toBe('The email says lot L2611, but the label in IMG_2042.jpg says lot L2612.');
+    expect(adfPlain(escapeBriefNote(b, W))).toContain('Label and email disagree');
   });
 });

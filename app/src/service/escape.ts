@@ -25,6 +25,7 @@ import { getSettings, type QualitySettings } from '../settings';
 import { notifyChanged } from './notify';
 import { ensureSchema } from './schema-guard';
 import { noteLinks, postComment } from './speak';
+import { labelFactsFor } from '../adapters/labels';
 
 type Doc = ReturnType<typeof escapeBriefNote>;
 
@@ -148,8 +149,14 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
   const world: QualityWorld = await loadWorld(worldConfig(q));
   const now = opts.now ?? new Date();
   const id = existing?.escape.id ?? `ESC-${issueKey}`;
+  let labels: { file: string; facts: import('@nexura/core').LabelFacts }[] = [];
+  try {
+    labels = await labelFactsFor(issueKey, { lots: world.lots.map((l) => l.lotNo), parts: world.parts.flatMap((p) => [p.partNo, ...Object.values(p.customerPartNos ?? {})]) });
+  } catch (e) {
+    console.warn(`[nexura] label photos on ${issueKey} could not be read: ${e instanceof Error ? e.message : String(e)}`);
+  }
   const analysis = analyzeEscape({
-    id, text: facts.text, reporterEmail: facts.reporterEmail, reportedAt: existing?.escape.reportedAt ?? facts.created, now, world, issueKey,
+    id, text: facts.text, reporterEmail: facts.reporterEmail, reportedAt: existing?.escape.reportedAt ?? facts.created, now, world, issueKey, labels,
     overrides: existing?.overrides,
     milestones: existing ? { containedAt: existing.escape.containedAt, interimAt: existing.escape.interimAt, closedAt: existing.escape.closedAt } : undefined,
   });
@@ -167,6 +174,7 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     alerts: existing?.alerts ?? [],
     questions: analysis.questions,
     demo: existing?.demo ?? opts.demo,
+    labels,
   };
   record.stage = stageOf(record, analysis);
 
@@ -197,10 +205,15 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
   // The brief: once per distinct analysis.
   const links = await noteLinks();
   const doc: Doc = escapeBriefNote(analysis, world, { ...links, tasks: record.tasks.map((t) => ({ key: t.key, title: t.title })) });
-  const sig = textHash(JSON.stringify([analysis.escape?.lotNos, analysis.exposure?.totals, analysis.parsed.missing, record.tasks.length]));
+  const sig = textHash(JSON.stringify([analysis.escape?.lotNos, analysis.exposure?.totals, analysis.parsed.missing, record.tasks.length, analysis.labelCheck.mismatches]));
   const said = `nexura:said:qbrief:${textHash(issueKey)}:${sig}`;
   if (!(await kvs.get(said))) {
     if (await postComment(issueKey, doc, true)) await kvs.set(said, now.toISOString());
+  }
+
+  if (analysis.escape && !record.alerts.includes('status:in_progress')) {
+    const moved = await moveToInProgress(issueKey);
+    if (moved) { record.alerts.push('status:in_progress'); await saveEscape(record, nextDue(analysis)); }
   }
 
   const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name ?? 'Unknown customer';
@@ -222,7 +235,7 @@ export async function currentAnalysis(issueKey: string, now = new Date()): Promi
   const q = (await getSettings()).quality;
   const world = await loadWorld(worldConfig(q));
   const analysis = analyzeEscape({
-    id: record.escape.id, text: record.text, reporterEmail: record.reporterEmail, reportedAt: record.escape.reportedAt, now, world, issueKey,
+    id: record.escape.id, text: record.text, reporterEmail: record.reporterEmail, reportedAt: record.escape.reportedAt, now, world, issueKey, labels: record.labels ?? [],
     overrides: record.overrides,
     milestones: { containedAt: record.escape.containedAt, interimAt: record.escape.interimAt, closedAt: record.escape.closedAt },
   });
@@ -306,4 +319,23 @@ export async function onContainmentTaskChanged(taskKey: string): Promise<{ escap
     await addActivity({ at: new Date().toISOString(), kind: 'containment_ready', promise_id: null, issue_key: rec.escape.issueKey, actor: 'nexura', summary: `${rec.escape.issueKey}: all ${keys.length} containment tasks done; waiting for the engineer to confirm containment.` });
   }
   return { escape: rec.escape.issueKey, done, total: keys.length, prompted: true };
+}
+
+/**
+ * Move a complaint to its project's "In Progress" status once Nexura has opened the escape.
+ * Uses the workflow's own transition; if none fits, or it needs fields, the status is left alone.
+ */
+export async function moveToInProgress(issueKey: string): Promise<boolean> {
+  const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, { headers: { Accept: 'application/json' } });
+  if (res.status !== 200) return false;
+  const j = (await res.json()) as { transitions?: { id: string; name: string; to?: { name?: string; statusCategory?: { key?: string } } }[] };
+  const ts = j.transitions ?? [];
+  const pick = ts.find((t) => /^in progress$/i.test(t.to?.name ?? '')) ?? ts.find((t) => /in progress|start|work/i.test(`${t.name} ${t.to?.name ?? ''}`) && t.to?.statusCategory?.key === 'indeterminate') ?? ts.find((t) => t.to?.statusCategory?.key === 'indeterminate' && !/wait|pending|escalat/i.test(t.to?.name ?? ''));
+  if (!pick) { console.log(`[nexura] ${issueKey}: no In Progress transition available (${ts.map((t) => t.to?.name).join(', ')})`); return false; }
+  const r = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/transitions`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ transition: { id: pick.id } }),
+  });
+  if (r.status >= 300) { console.log(`[nexura] ${issueKey}: could not move to ${pick.to?.name}: ${r.status} ${(await r.text()).slice(0, 200)}`); return false; }
+  console.log(`[nexura] ${issueKey}: moved to ${pick.to?.name}`);
+  return true;
 }

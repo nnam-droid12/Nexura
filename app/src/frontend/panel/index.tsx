@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ForgeReconciler, { Button, ButtonGroup, EmptyState, Heading, Inline, SectionMessage, Spinner, Stack, Text, useProductContext } from '@forge/react';
 import { byUrgency, call, DraftModal, GraphModal, PromiseCard, useLiveRefresh, type PromiseView } from '../shared/ui';
 import { EscapeView, type EscapeViewModel } from '../shared/escape';
+import { EightDCard } from '../shared/eightd';
 
 interface PanelData { issueKey: string; mode: string; promises: PromiseView[]; latestActivity: number }
 
@@ -72,6 +73,7 @@ function App() {
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
       {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} onReanalyse={reanalyse} />}
+      {escape && issueKey && <EightDCard issueKey={issueKey} />}
       {escape && active.length > 0 && <Heading as="h4">Promises made to the customer</Heading>}
       {escape && active.length === 0 ? null : active.length === 0 ? (
         <EmptyState

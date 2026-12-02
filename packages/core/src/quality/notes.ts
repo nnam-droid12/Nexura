@@ -64,6 +64,12 @@ export function escapeBriefNote(a: EscapeAnalysis, world: QualityWorld, links: B
   const flags = [a.parsed.safety && 'Safety-related part', a.parsed.lineStop && 'Customer line stop', a.parsed.controlledShippingThreat && 'Controlled-shipping threat', a.recurrence?.afterClosure.length && 'Repeat after a closed 8D'].filter(Boolean) as string[];
   if (flags.length) blocks.push(p(strong('⚠ '), strong(flags.join(' · '))));
 
+  if (a.labels.length) {
+    const lines = a.labels.filter((l) => l.facts.lotNo || l.facts.partNo).map((l) => [t(`${l.file}: `), strong([l.facts.partNo && `part ${l.facts.partNo}`, l.facts.lotNo && `lot ${l.facts.lotNo}`, l.facts.qty !== undefined && `${l.facts.qty} pcs per box`, l.facts.supplier && `supplier ${l.facts.supplier}`].filter(Boolean).join(' · ')), t(' (read from the label barcode)')]);
+    if (lines.length) { blocks.push(p(strong('From the label photos'))); blocks.push(ul(...lines)); }
+    for (const m of a.labelCheck.mismatches) blocks.push(p(strong('⚠ Label and email disagree: '), t(m)));
+  }
+
   if (a.exposure) {
     const x = a.exposure;
     blocks.push(p(strong('Containment scope')));

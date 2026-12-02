@@ -71,6 +71,8 @@ export interface EscapeRecord {
   alerts: string[];
   questions: string[];
   demo?: boolean;
+  /** Barcode facts decoded from label photos on the complaint. */
+  labels?: { file: string; facts: import('@nexura/core').LabelFacts }[];
 }
 
 interface EscapeRow { id: string; body: string }

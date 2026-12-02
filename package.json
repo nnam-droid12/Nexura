@@ -15,5 +15,8 @@
   },
   "engines": {
     "node": ">=22.23.4"
+  },
+  "devDependencies": {
+    "bwip-js": "^4.11.4"
   }
 }

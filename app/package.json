@@ -11,7 +11,6 @@
     "build:graph": "esbuild graph-ui/main.ts --bundle --format=iife --target=es2020 --minify --outfile=static/graph/main.js"
   },
   "dependencies": {
-    "@nexura/core": "0.1.0",
     "@forge/api": "latest",
     "@forge/bridge": "latest",
     "@forge/events": "latest",
@@ -21,9 +20,15 @@
     "@forge/realtime": "latest",
     "@forge/resolver": "latest",
     "@forge/sql": "latest",
+    "@nexura/core": "0.1.0",
+    "@zxing/library": "^0.23.0",
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0",
     "react": "^18.3.1"
   },
   "devDependencies": {
+    "@types/jpeg-js": "^0.3.0",
+    "@types/pngjs": "^6.0.5",
     "@types/react": "^18.3.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

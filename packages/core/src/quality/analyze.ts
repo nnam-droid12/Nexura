@@ -8,6 +8,7 @@ import { parseComplaint, type ParsedComplaint } from './parse.js';
 import { recurrence, type Recurrence } from './recurrence.js';
 import { scorecardImpact, type ScorecardImpact } from './scorecard.js';
 import { DEFAULT_SUSPECT_POLICY, exposure, suspectLots, type Exposure, type SuspectPolicy } from './trace.js';
+import { checkLabelAgainstText, type LabelCheck, type LabelFacts } from './label.js';
 import type { DefectCode, QCustomer, QEscape, QLot, QPart, QShipment, QStock, WorkCalendar } from './types.js';
 
 export interface QualityWorld {
@@ -32,6 +33,9 @@ export interface EscapeAnalysis {
   actions: ActionItem[];
   /** Questions to ask the customer before containment can be fully scoped. */
   questions: string[];
+  /** What the label photos added or contradicted. */
+  labels: { file: string; facts: LabelFacts }[];
+  labelCheck: LabelCheck;
 }
 
 const QUESTION: Record<string, string> = {
@@ -54,19 +58,32 @@ export function analyzeEscape(args: {
   overrides?: { customerId?: string; partNo?: string; lotNos?: string[]; defectQty?: number; defect?: DefectCode; plant?: string };
   issueKey?: string;
   milestones?: Pick<QEscape, 'containedAt' | 'interimAt' | 'closedAt'>;
+  /** Facts decoded from label photos attached to the complaint. */
+  labels?: { file: string; facts: LabelFacts }[];
 }): EscapeAnalysis {
   const w = args.world;
   const parsed = parseComplaint(args.text, { parts: w.parts, lots: w.lots, customers: w.customers }, { reporterEmail: args.reporterEmail });
   const o = args.overrides ?? {};
-  const customerId = o.customerId ?? parsed.customerId;
-  const lotNos = o.lotNos ?? parsed.lotNos;
-  const partNo = o.partNo ?? parsed.partNos[0] ?? w.lots.find((l) => lotNos.includes(l.lotNo))?.partNo;
+  const labels = args.labels ?? [];
+  const ourPart = (pn: string) => w.parts.find((p) => p.partNo === pn || Object.values(p.customerPartNos ?? {}).includes(pn))?.partNo;
+  const labelCheck = checkLabelAgainstText(labels, parsed, ourPart);
+  // A label can identify what the email did not: lot, part (customer's number), quantity in the box.
+  const labelLots = labelCheck.addedLots.filter((l) => w.lots.some((x) => x.lotNo === l));
+  const labelPart = labels.map((l) => (l.facts.partNo ? ourPart(l.facts.partNo) : undefined)).find(Boolean);
+  const labelCustomer = labelPart ? Object.keys(w.parts.find((p) => p.partNo === labelPart)?.customerPartNos ?? {})[0] : undefined;
+  const customerId = o.customerId ?? parsed.customerId ?? (labelCustomer && w.customers.some((c) => c.id === labelCustomer) ? labelCustomer : undefined);
+  const lotNos = o.lotNos ?? (parsed.lotNos.length ? parsed.lotNos : labelLots);
+  const partNo = o.partNo ?? parsed.partNos[0] ?? labelPart ?? w.lots.find((l) => lotNos.includes(l.lotNo))?.partNo;
   const defect = o.defect ?? parsed.defects[0] ?? 'other';
   const customer = w.customers.find((c) => c.id === customerId);
-  const questions = parsed.missing.filter((m) => !(m === 'lot' && o.lotNos?.length) && !(m === 'customer' && o.customerId) && !(m === 'part' && o.partNo) && !(m === 'quantity' && o.defectQty !== undefined)).map((m) => QUESTION[m]!);
+  const filled = new Set([...(lotNos.length ? ['lot'] : []), ...(partNo ? ['part'] : []), ...(customer ? ['customer'] : [])]);
+  const questions = [
+    ...parsed.missing.filter((m) => !filled.has(m) && !(m === 'quantity' && o.defectQty !== undefined)).map((m) => QUESTION[m]!),
+    ...labelCheck.mismatches.map((m) => `${m} Which is right?`),
+  ];
 
   if (!partNo || !customer) {
-    return { parsed, escape: null, exposure: null, clocks: [], scorecard: null, recurrence: null, actions: [], questions };
+    return { parsed, escape: null, exposure: null, clocks: [], scorecard: null, recurrence: null, actions: [], questions, labels, labelCheck };
   }
 
   const reportedLots = lotNos.length ? lotNos : [];
@@ -93,5 +110,5 @@ export function analyzeEscape(args: {
   const actions = ex
     ? immediateActions({ exposure: ex, clocks, customers: w.customers, parts: w.parts, flags: parsed, recurrence: rec, reportingCustomerId: customer.id })
     : [];
-  return { parsed, escape, exposure: ex, clocks, scorecard, recurrence: rec, actions, questions };
+  return { parsed, escape, exposure: ex, clocks, scorecard, recurrence: rec, actions, questions, labels, labelCheck };
 }

@@ -92,9 +92,9 @@ export function demoWorld(now: string | Date = new Date()): QualityWorld & { com
   ];
 
   const escapes: QEscape[] = [
-    { id: 'ESC-HIST-1', customerId: 'halden', plant: 'Sunderland Assembly', partNo: '7741-B', lotNos: ['L2391'], defect: 'crack', defectQty: 12, reportedAt: at(-70), line: 'Press Line 3', containedAt: at(-69), interimAt: at(-62), closedAt: at(-41) },
-    { id: 'ESC-HIST-2', customerId: 'halden', plant: 'Swindon Assembly', partNo: '3108-A', lotNos: ['L1840'], defect: 'burr', defectQty: 30, reportedAt: at(-30), line: 'Press Line 2', containedAt: at(-29, -6), interimAt: at(-20) },
-    { id: 'ESC-HIST-3', customerId: 'arkvale', plant: 'Telford Truck Plant', partNo: '5520-C', lotNos: ['L1702'], defect: 'dimensional', defectQty: 8, reportedAt: at(-55), line: 'Press Line 1', containedAt: at(-54), interimAt: at(-45), closedAt: at(-20) },
+    { id: '8D-2026-031', customerId: 'halden', plant: 'Sunderland Assembly', partNo: '7741-B', lotNos: ['L2391'], defect: 'crack', defectQty: 12, reportedAt: at(-70), line: 'Press Line 3', containedAt: at(-69), interimAt: at(-62), closedAt: at(-41) },
+    { id: '8D-2026-044', customerId: 'halden', plant: 'Swindon Assembly', partNo: '3108-A', lotNos: ['L1840'], defect: 'burr', defectQty: 30, reportedAt: at(-30), line: 'Press Line 2', containedAt: at(-29, -6), interimAt: at(-20) },
+    { id: '8D-2026-038', customerId: 'arkvale', plant: 'Telford Truck Plant', partNo: '5520-C', lotNos: ['L1702'], defect: 'dimensional', defectQty: 8, reportedAt: at(-55), line: 'Press Line 1', containedAt: at(-54), interimAt: at(-45), closedAt: at(-20) },
   ];
 
   const calendar: WorkCalendar = {

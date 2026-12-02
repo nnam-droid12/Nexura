@@ -69,6 +69,13 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
         </Text>
       </Stack>
 
+      {e.labels.length > 0 && (
+        <SectionMessage appearance={e.labelMismatches.length ? 'warning' : 'information'} title="Read from the label photos (barcodes)">
+          {e.labels.map((l) => <Text key={l.file}>{l.file}: {[l.part && `part ${l.part}`, l.lot && `lot ${l.lot}`, l.qty !== null && `${l.qty} pcs per box`, l.supplier && `supplier ${l.supplier}`].filter(Boolean).join(' · ')}</Text>)}
+          {e.labelMismatches.map((m) => <Text key={m}><Strong>Label and email disagree:</Strong> {m}</Text>)}
+        </SectionMessage>
+      )}
+
       {e.questions.length > 0 && (
         <SectionMessage appearance="warning" title="Still to confirm with the customer">
           {e.questions.map((q) => <Text key={q}>• {q}</Text>)}

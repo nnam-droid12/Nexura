@@ -32,6 +32,19 @@ type Payload = Record<string, unknown> & { context?: { jira?: { issueKey?: strin
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 const n = (x: number) => x.toLocaleString('en-GB');
+const isJiraKey = (k: string) => /^[A-Z][A-Z0-9_]+-\d+$/.test(k);
+
+/** Live Jira status of tasks, as the invoking user sees them. */
+async function statuses(keys: string[]): Promise<Record<string, { status: string; done: boolean }>> {
+  if (!keys.length) return {};
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ jql: `key in (${keys.join(',')})`, fields: ['status'], maxResults: 100 }),
+  });
+  if (res.status !== 200) return {};
+  const j = (await res.json()) as { issues?: { key: string; fields: { status?: { name?: string; statusCategory?: { key?: string } } } }[] };
+  return Object.fromEntries((j.issues ?? []).map((i) => [i.key, { status: i.fields.status?.name ?? 'unknown', done: i.fields.status?.statusCategory?.key === 'done' }]));
+}
 
 async function site(): Promise<string> {
   return ((await kvs.get('nexura:site-url')) as string | undefined) ?? '';
@@ -67,7 +80,8 @@ export async function escapeBriefAction(payload: Payload) {
   if (!(await canSee([issueKey])).has(issueKey)) return { error: `You cannot see ${issueKey}, or it does not exist.` };
   const cur = await currentAnalysis(issueKey);
   if (!cur) return { error: `${issueKey} is not a tracked quality escape.` };
-  const v = escapeView(cur.record, cur.analysis, cur.world);
+  const live = await statuses(cur.record.tasks.map((t) => t.key));
+  const v = escapeView(cur.record, cur.analysis, cur.world, live);
   const base = await site();
   return {
     escape: {
@@ -81,8 +95,8 @@ export async function escapeBriefAction(payload: Payload) {
       shipmentsInTransit: v.exposure.inTransit, deliveredByPlant: v.exposure.byPlant, stock: v.exposure.warehouse,
     } : null,
     scorecard: v.scorecard ? { window: `${v.scorecard.windowDays} days`, ppmBefore: v.scorecard.ppmBefore, bandBefore: v.scorecard.bandBefore, ppmAfter: v.scorecard.ppmAfter, bandAfter: v.scorecard.bandAfter, moreRejectsToNextBand: v.scorecard.rejectsToNextBand } : null,
-    history: v.recurrence.map((r) => ({ reported: r.when, pcs: r.qty, eightDClosed: r.closed, verdict: r.closed ? 'came back after the 8D was closed: corrective action not effective' : '8D still open' })),
-    actions: v.actions.map((a) => ({ action: a.title, task: a.taskKey, taskUrl: a.taskKey && base ? `${base}/browse/${a.taskKey}` : undefined })),
+    history: v.recurrence.map((r) => ({ ...(isJiraKey(r.id) ? { ticket: r.id } : { reference: `${r.id} (8D record from before Nexura; not a Jira ticket, do not link it)` }), reported: r.when, pcs: r.qty, eightDClosed: r.closed, verdict: r.closed ? 'came back after the 8D was closed: corrective action not effective' : '8D still open' })),
+    actions: v.actions.map((a) => ({ action: a.title, task: a.taskKey, taskStatus: a.status ?? (a.taskKey ? 'unknown' : 'no task'), done: a.done, taskUrl: a.taskKey && base ? `${base}/browse/${a.taskKey}` : undefined })),
     stillToConfirm: v.questions,
     d2Draft: v.d2,
     note: 'All figures are computed by Nexura from the traceability register. Quote them exactly; do not estimate.',
@@ -173,7 +187,7 @@ export async function recurrenceAction(payload: Payload) {
   const r = recurrence({ partNo: part.partNo, defect: defect ?? all[0]?.defect ?? 'other', line: part.line, reportedAt: new Date().toISOString() }, w.escapes, lookback);
   return {
     part: `${part.partNo} ${part.name}`, line: part.line, lookbackDays: lookback,
-    escapes: all.map((e) => ({ ticket: e.issueKey ?? e.id, reported: fmtInstant(e.reportedAt, tz).split(',')[0], defect: DEFECT_LABEL[e.defect], pcs: e.defectQty ?? null, eightDClosed: e.closedAt ? fmtInstant(e.closedAt, tz).split(',')[0] : null })),
+    escapes: all.map((e) => ({ ...(isJiraKey(e.issueKey ?? '') ? { ticket: e.issueKey } : { reference: `${e.issueKey ?? e.id} (8D record from before Nexura; not a Jira ticket, do not link it)` }), reported: fmtInstant(e.reportedAt, tz).split(',')[0], defect: DEFECT_LABEL[e.defect], pcs: e.defectQty ?? null, eightDClosed: e.closedAt ? fmtInstant(e.closedAt, tz).split(',')[0] : null })),
     otherEscapesSameLine: r.sameLine.filter((e) => e.partNo !== part.partNo).map((e) => `${e.partNo} ${DEFECT_LABEL[e.defect]}`),
     verdict: all.length > 1 && all.slice(1).some((e) => e.closedAt && Date.parse(e.closedAt) < Date.parse(all[0]!.reportedAt))
       ? 'Recurring after a closed 8D: the corrective action did not hold. Re-open the root-cause analysis (D4) rather than repeating containment.'
@@ -212,14 +226,15 @@ export async function draft8DAction(payload: Payload) {
   const v = escapeView(cur.record, cur.analysis, cur.world);
   if (section === 'D2') return { section: 'D2 Problem description (5W2H)', draft: v.d2, rules: 'Keep every number and lot exactly as given. You may improve wording only.' };
   if (section === 'D3') {
+    const live = await statuses(cur.record.tasks.map((t) => t.key));
     const sorts = sortSummary(cur.record.sorts);
     const lines = [
       `Containment scope: ${v.exposure ? `${n(v.exposure.totals.atRisk)} suspect pcs in ${v.exposure.suspects.length} lots (${v.exposure.suspects.map((s) => s.lotNo).join(', ')})` : 'not yet scoped'}.`,
-      ...v.actions.map((a) => `- ${a.title}${a.taskKey ? ` [${a.taskKey}]` : ''}`),
+      ...v.actions.map((a) => { const st = a.taskKey ? live[a.taskKey] : undefined; return `- ${a.title}${a.taskKey ? ` [${a.taskKey}: ${st ? (st.done ? `DONE (${st.status})` : `NOT DONE, status ${st.status}`) : 'status unknown'}]` : ' [no task]'}`; }),
       cur.record.sorts.length ? `Sort results so far: ${n(sorts.inspected)} inspected, ${n(sorts.rejected)} rejected (${sorts.rejectRatePct}%).` : 'Sort results: not yet recorded.',
       `Containment clock: ${v.clocks.find((c) => c.key === 'containment')?.remaining ?? 'n/a'}.`,
     ];
-    return { section: 'D3 Interim containment actions', draft: lines.join('\n'), rules: 'Do not claim containment is complete unless the containment clock shows done.' };
+    return { section: 'D3 Interim containment actions', draft: lines.join('\n'), rules: 'Report each action with its status exactly as given. Write "planned" or "in progress" for anything NOT DONE; never say completed, initiated or underway unless it is DONE. Do not claim containment is complete unless the containment clock shows done.' };
   }
   return { error: 'Nexura drafts D2 and D3 from facts. D4–D8 need the team\'s investigation; ask the engineer for the root cause.' };
 }

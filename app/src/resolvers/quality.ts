@@ -7,6 +7,7 @@ import { analyseComplaint, currentAnalysis, markMilestone, worldConfig } from '.
 import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo } from '../service/quality-demo';
 import { PHASES, type Phase } from '../service/assets-sync';
 import { ensureSchema } from '../service/schema-guard';
+import { gateFor, save8D } from '../service/eightd';
 import { getSettings } from '../settings';
 
 interface Ctx { accountId?: string; extension?: { issue?: { key?: string } } }
@@ -54,6 +55,8 @@ export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWo
       return { key: x.key, kind: x.kind, title: x.title, detail: x.detail, qty: x.qty ?? null, taskKey: t?.key ?? null, status: t ? taskStatus[t.key]?.status ?? null : null, done: t ? !!taskStatus[t.key]?.done : false };
     }),
     questions: a.questions,
+    labels: a.labels.map((l) => ({ file: l.file, part: l.facts.partNo ?? null, lot: l.facts.lotNo ?? null, qty: l.facts.qty ?? null, supplier: l.facts.supplier ?? null })),
+    labelMismatches: a.labelCheck.mismatches,
     d2: record.eightD.d2Problem ?? null,
     customerName: cust?.name ?? null,
     atRiskLabel: a.exposure ? `${n(a.exposure.totals.atRisk)} pcs at risk` : null,
@@ -130,6 +133,21 @@ export function registerQuality(resolver: Resolver): void {
     });
     rows.sort((a, b) => (a.next?.ms ?? Infinity) - (b.next?.ms ?? Infinity));
     return { rows, register: { parts: world.parts.length, lots: world.lots.length, shipments: world.shipments.length, customers: world.customers.length } };
+  });
+
+  resolver.define('escape.8d', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    return { eightD: await gateFor(issueKey) };
+  });
+
+  resolver.define('escape.8d.save', async ({ payload, context }: Req<{ issueKey?: string; patch: Record<string, unknown> }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    const r = await save8D(issueKey, (payload.patch ?? {}) as never, context.accountId ?? 'user');
+    return { eightD: await gateFor(issueKey), gate: r.gate };
   });
 
   // ---------------- demo world + Assets (admins) ----------------

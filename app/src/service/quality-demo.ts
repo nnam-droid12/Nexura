@@ -28,7 +28,8 @@ export async function loadQualityDemo(args: { serviceProject: string }): Promise
   await upsertEntities('lot', w.lots, 'demo');
   await upsertEntities('shipment', w.shipments, 'demo');
   await upsertEntities('stock', w.stock, 'demo');
-  // Earlier escapes (history): what makes recurrence and the scorecard real.
+  // Earlier escapes (history): what makes recurrence and the scorecard real. Replace any previous demo history.
+  await deleteEscapes({ demo: true });
   for (const e of w.escapes) {
     const rec: EscapeRecord = { escape: { ...e, issueKey: e.id }, stage: e.closedAt ? 'closed' : e.interimAt ? 'interim_sent' : 'contained', text: '', tasks: [], eightD: {}, sorts: [], alerts: [], questions: [], demo: true };
     await saveEscape(rec, null);
