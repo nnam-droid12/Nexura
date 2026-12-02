@@ -41,6 +41,9 @@
 
 - 2026-11-30: **Dedicated demo world**: Orbit Support (ORBS, JSM) + Orbit Platform (ORB, software); old ENGS/PLAT demo data reset, ledger purged, watched projects = ORBS, ORB. Seeded: 25 requests → 11 replies with 12 promises, 4 traps ignored, 14/25 screened out without AI. Hero verified on ORB-1: 3 promises broken 8 s after the move, then restored (demo starts on track).
 
+- 2026-12-01: **Promise brief** (FleetOps-style inbound): a customer emails Orbit Support from Gmail; JSM creates the request; Nexura matches the question to the customer's recorded promises (deterministic token overlap) and posts an internal brief within seconds (verified live, ORBS-28: matched the broken Q1 export promise). Replies are drafted and sent on the customer's own request, so they go back by email. Teamwork Graph persisted queries live (goal "Enterprise-ready data exports" shown in Why?); Preview API intermittency handled with retries, warm-up and a last-good cache.
+- 2026-12-02: **Zero-cost**: Atlassian billed USD 0.02 for Forge LLM usage (no free tier). Deterministic rules extraction v2 is now the default (clause splitting, confidence scoring; clear promises recorded directly, hedged/vague ones need confirmation). Forge LLM is optional. Probe app uninstalled (delete in console). 290 tests.
+
 ## Next
 - User checks: notes on ENGS-30/31/32 + PM comment on PLAT-33510; Rovo Nexura agent; Studio "Work items" surface for the agent.
 - Then: 3 ask/teammate polish, 6 demo-scenario loader, 8 assignable/@mention, 5 Teamwork Graph connector + glance + JQL property, 10 video; screenshot OCR spike; eval harness; Marketplace.
