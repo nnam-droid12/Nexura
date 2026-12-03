@@ -103,7 +103,7 @@ modules:
   # ---------------- UI ----------------
   jira:issuePanel:
     - key: nexura-promises-panel
-      title: Promises
+      title: Nexura Quality
       icon: resource:assets;icon.svg
       resource: panel
       render: native
@@ -112,8 +112,8 @@ modules:
 
   jira:issueContext:
     - key: nexura-promises-context
-      title: Promises (Nexura)
-      label: Promises
+      title: Nexura Quality
+      label: Nexura Quality
       resource: panel
       render: native
       resolver:

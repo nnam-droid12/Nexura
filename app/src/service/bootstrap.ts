@@ -69,6 +69,19 @@ export async function runBootstrap(spec: string): Promise<void> {
       console.log(`[nexura] bootstrap analyse ${key}: ${JSON.stringify(r)}`);
     }
   }
+  // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
+  for (const step of steps.filter((x) => x.startsWith('analyse='))) {
+    const key = step.slice('analyse='.length).toUpperCase();
+    if (!key.startsWith(`${project}-`)) continue;
+    try {
+      const r = await analyseComplaint(key, { force: true });
+      out[step] = r;
+      console.log(`[nexura] bootstrap analyse ${key}: ${JSON.stringify(r)}`);
+    } catch (e) {
+      out[step] = { error: e instanceof Error ? e.message : String(e) };
+      console.warn(`[nexura] bootstrap analyse ${key} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   await kvs.set(doneKey(spec), { state: 'done', at: new Date().toISOString(), out });
   console.log(`[nexura] bootstrap done: ${JSON.stringify(out).slice(0, 1500)}`);
 }

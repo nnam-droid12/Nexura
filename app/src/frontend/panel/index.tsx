@@ -17,12 +17,14 @@ function App() {
   const [why, setWhy] = useState<PromiseView | null>(null);
   const latest = useRef(0);
   const [escape, setEscape] = useState<EscapeViewModel | null>(null);
+  const [escapeError, setEscapeError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!issueKey) return;
     try {
-      const [d, q] = await Promise.all([call<PanelData>('issue.promises', { issueKey }), call<{ escape: EscapeViewModel | null }>('escape.get', { issueKey }).catch(() => ({ escape: null }))]);
+      const [d, q] = await Promise.all([call<PanelData>('issue.promises', { issueKey }), call<{ escape: EscapeViewModel | null }>('escape.get', { issueKey }).then((r) => ({ ...r, failed: null as string | null })).catch((e) => ({ escape: null, failed: e instanceof Error ? e.message : String(e) }))]);
       setEscape(q.escape);
+      setEscapeError(q.failed);
       latest.current = d.latestActivity;
       setData(d);
       setError(null);
@@ -72,7 +74,9 @@ function App() {
     <Stack space="space.200">
       {error && <SectionMessage appearance="error"><Text>{error}</Text></SectionMessage>}
       {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
-      {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} onReanalyse={reanalyse} />}
+      {escapeError && <SectionMessage appearance="error" title="The quality escape view could not load"><Text>{escapeError}</Text></SectionMessage>}
+      <Inline><Button isDisabled={busy} onClick={reanalyse}>Re-analyse from the request</Button></Inline>
+      {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} />}
       {escape && issueKey && <EightDCard issueKey={issueKey} />}
       {escape && active.length > 0 && <Heading as="h4">Promises made to the customer</Heading>}
       {escape && active.length === 0 ? null : active.length === 0 ? (
