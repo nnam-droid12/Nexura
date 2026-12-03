@@ -69,17 +69,6 @@ export async function runBootstrap(spec: string): Promise<void> {
       console.log(`[nexura] bootstrap analyse ${key}: ${JSON.stringify(r)}`);
     }
   }
-  if (steps.includes('olddelete')) { // TEMP
-    const { default: api, route } = await import('@forge/api');
-    for (const key of ['PLAT-33523', 'PLAT-33524', 'PLAT-33525']) {
-      const g = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=creator`);
-      const who = g.status === 200 ? ((await g.json()) as { fields?: { creator?: { displayName?: string } } }).fields?.creator?.displayName : undefined;
-      if (who !== 'nexura-probe') { console.log(`[nexura] olddelete ${key}: skipped (${g.status}, ${who})`); continue; }
-      const d = await api.asApp().requestJira(route`/rest/api/3/issue/${key}`, { method: 'DELETE' });
-      const after = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=key`);
-      console.log(`[nexura] olddelete ${key}: ${d.status}, now ${after.status}`);
-    }
-  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();
