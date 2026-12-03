@@ -17,6 +17,7 @@ import {
   xcss,
 } from '@forge/react';
 import type { escapeView } from '../../resolvers/quality';
+import { MapButton } from './map';
 
 export type EscapeViewModel = ReturnType<typeof escapeView>;
 
@@ -111,6 +112,7 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
       {e.exposure && (
         <Stack space="space.100">
           <Heading as="h4">Containment scope</Heading>
+          {e.issueKey && <MapButton issueKey={e.issueKey} />}
           <Inline space="space.100" shouldWrap>
             <Tile label="Pieces at risk" value={e.exposure.totals.atRisk} danger />
             <Tile label="In our warehouse" value={e.exposure.totals.warehouse} />

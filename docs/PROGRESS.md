@@ -67,3 +67,4 @@
 - Removed the v1 promise features (tabs, triggers, Rovo actions, skill, Forge LLM, Teamwork Graph view, JQL properties, public-Jira evaluation) and dropped their tables. The last commit that has them is 6c27e64.
 - The Nexura page now has two tabs: Automotive Quality Escapes and Settings. The ticket panel is named Nexura Quality.
 - Open: Teamwork Graph needs rebuilding on the quality data to compete for that bonus prize.
+- Escape map: complaint, raw material, suspect lots and places from the register, plus company goals from the Teamwork Graph. Not yet checked in the browser.

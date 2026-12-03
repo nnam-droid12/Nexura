@@ -275,6 +275,8 @@ resources:
     path: src/frontend/panel/index.tsx
   - key: home
     path: src/frontend/home/index.tsx
+  - key: graph
+    path: static/graph
   - key: assets
     path: static/assets
   - key: rovo
@@ -288,6 +290,9 @@ permissions:
     - read:servicedesk-request
     - write:servicedesk-request
     - storage:app
+    - read:graph:issue:jira
+    - read:graph:version:jira
+    - read:graph:goal:atlassian
     - report:personal-data
     - read:cmdb-object:jira
     - write:cmdb-object:jira

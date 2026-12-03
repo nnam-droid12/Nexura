@@ -8,9 +8,11 @@ import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoSt
 import { PHASES, type Phase } from '../service/assets-sync';
 import { ensureSchema } from '../service/schema-guard';
 import { gateFor, save8D } from '../service/eightd';
+import { kvs } from '@forge/kvs';
+import { buildGraph } from './graph';
 import { getSettings, saveSettings, type QualitySettings } from '../settings';
 
-interface Ctx { accountId?: string; extension?: { issue?: { key?: string } } }
+interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
 
 const n = (x: number) => x.toLocaleString('en-GB');
@@ -133,6 +135,20 @@ export function registerQuality(resolver: Resolver): void {
     });
     rows.sort((a, b) => (a.next?.ms ?? Infinity) - (b.next?.ms ?? Infinity));
     return { rows, register: { parts: world.parts.length, lots: world.lots.length, shipments: world.shipments.length, customers: world.customers.length } };
+  });
+
+  // UI Kit's <Frame> cannot carry context, so the chosen ticket is remembered per user.
+  const graphKey = (accountId?: string) => `nexura:graph:${accountId ?? 'anon'}`;
+  resolver.define('graph.select', async ({ payload, context }: Req<{ issueKey: string }>) => {
+    await assertCanView(payload.issueKey);
+    await kvs.set(graphKey(context.accountId), payload.issueKey);
+    return { ok: true };
+  });
+  resolver.define('graph.get', async ({ context }: Req) => {
+    const issueKey = (await kvs.get(graphKey(context.accountId))) as string | undefined;
+    if (!issueKey) throw new Error('No ticket selected.');
+    await assertCanView(issueKey);
+    return buildGraph(issueKey, context.cloudId);
   });
 
   resolver.define('escape.8d', async ({ payload, context }: Req<{ issueKey?: string }>) => {
