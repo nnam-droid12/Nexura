@@ -37,8 +37,8 @@ export async function buildGraph(issueKey: string, cloudId?: string): Promise<Gr
     const shared = isReported ? (s.lot.materialLots ?? []).filter((m) => ex!.suspects.some((x) => x.viaMaterial?.includes(m))) : s.viaMaterial ?? [];
     for (const m of shared) {
       const mid = `mat:${m}`;
-      if (!nodes.some((x) => x.id === mid)) nodes.push({ id: mid, kind: 'material', title: m, subtitle: 'shared raw material' });
-      edges.push({ from: mid, to: id, label: 'made from' });
+      if (!nodes.some((x) => x.id === mid)) nodes.push({ id: mid, kind: 'material', title: m, subtitle: 'used to make these lots' });
+      edges.push({ from: mid, to: id });
     }
     if (!isReported && !shared.length && reported) edges.push({ from: `lot:${reported.lot.lotNo}`, to: id, label: 'same line' });
   }
@@ -64,7 +64,7 @@ export async function buildGraph(issueKey: string, cloudId?: string): Promise<Gr
   for (const g of twg?.goals.slice(0, 3) ?? []) {
     fromTeamworkGraph = true;
     nodes.push({ id: `goal:${g.id}`, kind: 'goal', title: g.name, subtitle: 'company goal', ...(g.url ? { url: g.url } : {}) });
-    edges.push({ from: 'complaint', to: `goal:${g.id}`, label: 'affects' });
+    edges.push({ from: 'complaint', to: `goal:${g.id}` });
   }
   return {
     title: `${issueKey}: where the suspect parts are`,

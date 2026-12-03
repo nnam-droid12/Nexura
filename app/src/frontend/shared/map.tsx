@@ -18,7 +18,7 @@ export function MapButton({ issueKey }: { issueKey: string }) {
         {open && (
           <Modal onClose={() => setOpen(false)} width="x-large">
             <ModalHeader><ModalTitle>Where are the suspect parts?</ModalTitle></ModalHeader>
-            <ModalBody><Frame resource="graph" height="600px" /></ModalBody>
+            <ModalBody><Frame resource="graph" height="560px" /></ModalBody>
             <ModalFooter><Button appearance="subtle" onClick={() => setOpen(false)}>Close</Button></ModalFooter>
           </Modal>
         )}

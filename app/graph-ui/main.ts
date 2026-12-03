@@ -6,9 +6,9 @@ import { invoke, view } from '@forge/bridge';
 import type { GraphData, GraphNode } from '../src/resolvers/graph';
 
 const W = 210;
-const H = 74;
+const H = 66;
 const GAP_X = 70;
-const GAP_Y = 34;
+const GAP_Y = 16;
 
 /** CSP-safe stagger: delays become classes (dl-N = N × 50 ms) instead of inline styles. */
 const dl = (seconds: number) => `dl-${Math.min(80, Math.round(seconds * 20))}`;
@@ -33,9 +33,12 @@ interface Placed extends GraphNode { x: number; y: number }
 const COLUMN: Record<GraphNode['kind'], number> = { complaint: 0, goal: 0, material: 1, lot: 2, transit: 3, stock: 3, plant: 3 };
 
 function layout(g: GraphData): Placed[] {
-  const rows = [0, 0, 0, 0];
+  // The complaint sits level with the reported lot, and raw material skips that row, so the red line stays visible.
+  const reported = Math.max(0, g.nodes.filter((n) => n.kind === 'lot').findIndex((n) => n.alert));
+  const rows = [reported, 0, 0, 0];
   return g.nodes.map((n) => {
     const col = COLUMN[n.kind];
+    if (col === 1 && rows[1] === reported) rows[1]++;
     return { ...n, x: 24 + col * (W + GAP_X), y: 24 + rows[col]!++ * (H + GAP_Y) };
   });
 }
@@ -63,7 +66,7 @@ function render(root: HTMLElement, g: GraphData) {
   const byId = new Map(placed.map((n) => [n.id, n]));
   const width = Math.max(...placed.map((n) => n.x + W)) + 24;
   const height = Math.max(...placed.map((n) => n.y + H)) + 24;
-  const s = svg('svg', { viewBox: `0 0 ${width} ${height}`, width: '100%', role: 'img', 'aria-label': 'Map of suspect lots and where their parts are' });
+  const s = svg('svg', { viewBox: `0 0 ${width} ${height}`, width, role: 'img', 'aria-label': 'Map of suspect lots and where their parts are' });
   const defs = svg('defs');
   const marker = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 7, markerHeight: 7, orient: 'auto-start-reverse' });
   marker.append(svg('path', { d: 'M0,0 L10,5 L0,10 z', class: 'arrowhead' }));
@@ -95,15 +98,18 @@ function render(root: HTMLElement, g: GraphData) {
   placed.forEach((n, i) => {
     const grp = svg('g', { class: `node ${n.kind}${n.alert ? ' alert' : ''} ${dl(0.08 * i)}`, transform: `translate(${n.x},${n.y})`, tabindex: n.url ? 0 : -1 });
     grp.append(svg('rect', { width: W, height: H, rx: 8, ry: 8 }));
-    const kind = svg('text', { x: 12, y: 18, class: 'kind' });
+    const kind = svg('text', { x: 12, y: 17, class: 'kind' });
     kind.textContent = KIND_LABEL[n.kind].toUpperCase();
     grp.append(kind);
-    const title = svg('text', { x: 12, y: 38, class: 'title' });
-    title.textContent = n.title.length > 30 ? n.title.slice(0, 29) + '…' : n.title;
-    grp.append(title);
-    const sub = wrap(n.subtitle ?? '', 34);
+    const titles = wrap(n.title, 28);
+    titles.forEach((line, li) => {
+      const t = svg('text', { x: 12, y: 34 + li * 15, class: 'title' });
+      t.textContent = line;
+      grp.append(t);
+    });
+    const sub = titles.length > 1 ? [] : wrap(n.subtitle ?? '', 36);
     sub.forEach((line, li) => {
-      const t = svg('text', { x: 12, y: 54 + li * 13, class: 'sub' });
+      const t = svg('text', { x: 12, y: 47 + li * 12, class: 'sub' });
       t.textContent = line;
       grp.append(t);
     });

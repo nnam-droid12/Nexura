@@ -29,7 +29,7 @@ main { padding: 8px 4px; display: flex; flex-direction: column; gap: 12px; }
 .lozenge.kept, .lozenge.resolved { background: var(--success-bg); }
 
 .canvas { flex: 1; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 8px; }
-svg { display: block; min-width: 900px; }
+svg { display: block; max-width: 100%; height: auto; }
 
 .node { opacity: 0; animation: appear 0.4s ease-out forwards; cursor: default; }
 .node[tabindex="0"] { cursor: pointer; }
