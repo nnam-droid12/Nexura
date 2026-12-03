@@ -36,7 +36,7 @@ export async function loadQualityDemo(args: { serviceProject: string }): Promise
   }
   const s = await getSettings();
   const project = args.serviceProject.toUpperCase();
-  await saveSettings({ ...s, quality: { ...s.quality, projects: [...new Set([...s.quality.projects, project])], timeZone: w.calendar.timeZone, holidays: w.calendar.holidays }, watchedProjects: s.watchedProjects.length ? [...new Set([...s.watchedProjects, project])] : s.watchedProjects });
+  await saveSettings({ ...s, quality: { ...s.quality, projects: [...new Set([...s.quality.projects, project])], timeZone: w.calendar.timeZone, holidays: w.calendar.holidays } });
 
   const state: QualityDemoState = { loadedAt: new Date().toISOString(), serviceProject: project, counts: await countEntities() };
   await kvs.set(KEY, state);
@@ -84,4 +84,11 @@ export async function removeQualityDemo(): Promise<{ escapes: number }> {
   const n = await deleteEscapes({ demo: true, issueKeys: st?.sampleKey ? [st.sampleKey] : [] });
   await kvs.delete(KEY);
   return { escapes: n };
+}
+
+/** Service projects the admin can choose as the place customer complaints arrive. */
+export async function serviceProjects(): Promise<{ key: string; name: string }[]> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=100&orderBy=name&typeKey=service_desk`, { headers: { Accept: 'application/json' } });
+  if (res.status !== 200) return [];
+  return (((await res.json()) as { values?: { key: string; name: string }[] }).values ?? []).map((p) => ({ key: p.key, name: p.name }));
 }

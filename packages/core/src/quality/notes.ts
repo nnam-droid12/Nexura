@@ -2,7 +2,7 @@
  * What Nexura writes on a quality-escape request, as ADF. Every sentence comes from
  * computed facts (analysis), never from a model.
  */
-import { doc, em, link, ol, p, panel, strong, t, ul, type AdfInline } from '../notes.js';
+import { doc, em, link, ol, p, panel, strong, t, ul, type AdfInline } from '../adfkit.js';
 import type { EscapeAnalysis, QualityWorld } from './analyze.js';
 import { formatDuration, type ClockStatus } from './clocks.js';
 import { DEFECT_LABEL } from './defects.js';

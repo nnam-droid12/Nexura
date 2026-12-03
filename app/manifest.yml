@@ -1,5 +1,3 @@
-# Nexura â€” never break a promise you didn't know you made.
-# Codegeist 2026 Â· Apps for Business Teams
 app:
   id: ari:cloud:ecosystem::app/ca4be5b9-3225-4f7e-8956-84e364a814dc
   runtime:
@@ -8,56 +6,27 @@ app:
     architecture: arm64
   rovo:
     tag: nexura
-    description: Tracks promises made to customers and flags the ones a plan change
-      just broke
+    description: Handles automotive quality escapes with lot tracing, customer clocks and 8D
     keywords:
-      - promises
-      - customers
-      - commitments
+      - quality
+      - automotive
+      - 8d
 
 modules:
   # ---------------- triggers: tiny, they only enqueue ----------------
   trigger:
-    - key: nexura-on-comment
-      function: onComment
-      events:
-        - avi:jira:commented:issue
-      filter:
-        ignoreSelf: true
-    - key: nexura-on-comment-deleted
-      function: onCommentDeleted
-      events:
-        - avi:jira:deleted:comment
     - key: nexura-on-issue-updated
       function: onIssueUpdated
       events:
         - avi:jira:updated:issue
       filter:
         ignoreSelf: true
-    - key: nexura-on-version
-      function: onVersion
-      events:
-        - avi:jira:updated:version
-        - avi:jira:released:version
-        - avi:jira:unreleased:version
-        - avi:jira:moved:version
-        - avi:jira:deleted:version
     - key: nexura-on-issue-created
       function: onIssueCreated
       events:
         - avi:jira:created:issue
       filter:
         ignoreSelf: true
-    - key: nexura-on-mention
-      function: onMention
-      events:
-        - avi:jira:mentioned:comment
-      filter:
-        ignoreSelf: true
-    - key: nexura-on-issuelink
-      function: onIssueLink
-      events:
-        - avi:jira:created:issuelink
     - key: nexura-on-lifecycle
       function: onLifecycle
       events:
@@ -65,9 +34,6 @@ modules:
         - avi:forge:upgraded:app
 
   scheduledTrigger:
-    - key: nexura-recheck
-      function: recheck
-      interval: hour
     - key: nexura-privacy
       function: privacyReport
       interval: week
@@ -77,12 +43,6 @@ modules:
 
   # ---------------- queues: the real work ----------------
   consumer:
-    - key: nexura-comment-consumer
-      queue: nexura-comments
-      function: commentConsumer
-    - key: nexura-impact-consumer
-      queue: nexura-impact
-      function: impactConsumer
     - key: nexura-teammate-consumer
       queue: nexura-teammate
       function: teammateConsumer
@@ -94,11 +54,6 @@ modules:
   sql:
     - key: ledger
       engine: mysql
-
-  llm:
-    - key: nexura-extractor
-      model:
-        - claude
 
   # ---------------- UI ----------------
   jira:issuePanel:
@@ -125,30 +80,6 @@ modules:
           type: default
       dynamicProperties:
         function: contextStatus
-
-  jira:entityProperty:
-    - key: nexura-issue-property
-      entityType: issue
-      propertyKey: nexura
-      values:
-        - path: total
-          type: number
-          searchAlias: nexuraPromises
-        - path: broken
-          type: number
-          searchAlias: nexuraBroken
-        - path: atRisk
-          type: number
-          searchAlias: nexuraAtRisk
-        - path: possible
-          type: number
-          searchAlias: nexuraPossible
-        - path: worst
-          type: string
-          searchAlias: nexuraStatus
-        - path: customers
-          type: text
-          searchAlias: nexuraCustomers
 
   jira:globalPage:
     - key: nexura-home
@@ -189,27 +120,6 @@ modules:
         - recurrence-check
         - quality-stats
         - draft-8d-section
-        - list-promises
-        - customer-promises
-        - check-before-reply
-        - check-plan-change-impact
-        - promise-stats
-        - draft-customer-update
-      skills:
-        - promise-keeper
-
-  rovo:skill:
-    - key: promise-keeper
-      source:
-        dir: skills/promise-keeper
-      dependencies:
-        tools:
-          - check-before-reply
-          - check-plan-change-impact
-          - list-promises
-          - customer-promises
-          - draft-customer-update
-
   rovo:mcp:
     - key: nexura-mcp
       name: Nexura quality escapes
@@ -219,11 +129,8 @@ modules:
         - open-escapes
         - customer-scorecard
         - recurrence-check
-        - list-promises
-        - customer-promises
-        - check-before-reply
-        - check-plan-change-impact
-        - promise-stats
+        - quality-stats
+        - draft-8d-section
 
   action:
     - key: escape-brief
@@ -323,108 +230,6 @@ modules:
           type: string
           required: false
           description: D2 (default) or D3.
-    - key: list-promises
-      name: List customer promises
-      function: actListPromises
-      actionVerb: GET
-      description: Lists promises made to customers from the Nexura ledger, most urgent first (broken, at risk, possible, on track). Filter by state, customer organization, or due window. Each result has the exact quote, promised date, state, reason and.
-      inputs:
-        state:
-          title: State
-          type: string
-          required: false
-          description: Optional. One of broken, at risk, possible, on track, kept, resolved.
-        customer:
-          title: Customer
-          type: string
-          required: false
-          description: Optional. Customer organization name, e.g. Acme Health.
-        dueWithinDays:
-          title: Due within days
-          type: integer
-          required: false
-          description: Optional. Only promises due within this many days.
-        limit:
-          title: Limit
-          type: integer
-          required: false
-          description: Optional. Maximum results (default 25).
-    - key: customer-promises
-      name: Promises to a customer
-      function: actCustomerPromises
-      actionVerb: GET
-      description: Everything the company has promised one customer organization, with each promise's state history. Use before a customer call or when asked what a customer was told.
-      inputs:
-        customer:
-          title: Customer
-          type: string
-          required: true
-          description: Customer organization name, e.g. Northwind Logistics.
-    - key: check-before-reply
-      name: Check before replying
-      function: actCheckBeforeReply
-      actionVerb: GET
-      description: Before replying to a customer, returns what was already promised on this ticket and to this customer, whether each promise still holds, and what not to repeat.
-      inputs:
-        issueKey:
-          title: Ticket
-          type: string
-          required: false
-          description: Jira issue key, e.g. ENGS-30. Defaults to the ticket in context.
-    - key: check-plan-change-impact
-      name: What breaks if the plan changes
-      function: actPlanImpact
-      actionVerb: GET
-      description: Simulates a plan change with Nexura's deterministic rules and returns which customer promises would break, be at risk or recover. Nothing is changed in Jira. Without a change, lists promises that depend on the issue.
-      inputs:
-        issueKey:
-          title: Epic or work item
-          type: string
-          required: false
-          description: Issue key of the epic or work item being changed, e.g. PLAT-33510. Defaults to the issue in context.
-        newDueDate:
-          title: New due date
-          type: string
-          required: false
-          description: Optional. Proposed due date as YYYY-MM-DD.
-        moveToVersion:
-          title: Move to version
-          type: string
-          required: false
-          description: Optional. Name of the release the work would move to, e.g. 3.4.
-        cancel:
-          title: Cancel the work
-          type: boolean
-          required: false
-          description: Optional. Simulate resolving the work as Won't Do.
-    - key: promise-stats
-      name: Promise reliability statistics
-      function: actPromiseStats
-      actionVerb: GET
-      description: Aggregated promise statistics for charts and insights, grouped by customer, epic, month or owner, plus the median time from a broken promise to the customer being updated.
-      inputs:
-        groupBy:
-          title: Group by
-          type: string
-          required: false
-          description: One of customer (default), epic, month, owner.
-    - key: draft-customer-update
-      name: Draft a customer update
-      function: actDraftCustomerUpdate
-      actionVerb: GET
-      description: Drafts an honest customer update for a broken or at-risk promise using only the evidence (what was said, what changed, the new date if known). It never sends anything; a person reviews and sends it from the ticket.
-      inputs:
-        promiseId:
-          title: Promise id
-          type: string
-          required: true
-          description: The promise id returned by list-promises, customer-promises or check-before-reply.
-        customerName:
-          title: Customer contact name
-          type: string
-          required: false
-          description: Optional first name to greet.
-
   function:
     - key: gate8d
       handler: index.gate8d
@@ -442,36 +247,18 @@ modules:
       handler: index.qualityStatsAction
     - key: actDraft8D
       handler: index.draft8DAction
-    - key: onComment
-      handler: index.onComment
-    - key: onCommentDeleted
-      handler: index.onCommentDeleted
     - key: onIssueUpdated
       handler: index.onIssueUpdated
-    - key: onVersion
-      handler: index.onVersion
     - key: onLifecycle
       handler: index.onLifecycle
-    - key: recheck
-      handler: index.recheck
     - key: clocks
       handler: index.clocks
-      timeoutSeconds: 300
-    - key: commentConsumer
-      handler: index.commentConsumer
-      timeoutSeconds: 120
-    - key: impactConsumer
-      handler: index.impactConsumer
       timeoutSeconds: 300
     - key: migrateConsumer
       handler: index.migrateConsumer
       timeoutSeconds: 300
-    - key: onMention
-      handler: index.onMention
     - key: onIssueCreated
       handler: index.onIssueCreated
-    - key: onIssueLink
-      handler: index.onIssueLink
     - key: teammateConsumer
       handler: index.teammateConsumer
       timeoutSeconds: 120
@@ -482,26 +269,12 @@ modules:
       timeoutSeconds: 300
     - key: contextStatus
       handler: index.contextStatus
-    - key: actListPromises
-      handler: index.listPromisesAction
-    - key: actCustomerPromises
-      handler: index.customerPromisesAction
-    - key: actCheckBeforeReply
-      handler: index.checkBeforeReplyAction
-    - key: actPlanImpact
-      handler: index.checkPlanChangeImpactAction
-    - key: actPromiseStats
-      handler: index.promiseStatsAction
-    - key: actDraftCustomerUpdate
-      handler: index.draftCustomerUpdateAction
 
 resources:
   - key: panel
     path: src/frontend/panel/index.tsx
   - key: home
     path: src/frontend/home/index.tsx
-  - key: graph
-    path: static/graph
   - key: assets
     path: static/assets
   - key: rovo
@@ -514,11 +287,7 @@ permissions:
     - read:jira-user
     - read:servicedesk-request
     - write:servicedesk-request
-    - manage:servicedesk-customer
     - storage:app
-    - read:graph:issue:jira
-    - read:graph:version:jira
-    - read:graph:goal:atlassian
     - report:personal-data
     - read:cmdb-object:jira
     - write:cmdb-object:jira

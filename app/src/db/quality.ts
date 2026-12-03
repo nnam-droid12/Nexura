@@ -124,3 +124,10 @@ export async function loadWorld(cfg: { calendar: WorkCalendar; policy?: SuspectP
   ]);
   return { parts, lots, shipments, stock, customers, escapes: escapes.map((r) => r.escape), calendar: cfg.calendar, policy: cfg.policy };
 }
+
+/** Delete everything Nexura stores about quality escapes and the register. */
+export async function purgeAll(): Promise<void> {
+  await sql.executeRaw('DELETE FROM q_escapes');
+  await sql.executeRaw('DELETE FROM q_entities');
+  await sql.executeRaw('DELETE FROM activity');
+}

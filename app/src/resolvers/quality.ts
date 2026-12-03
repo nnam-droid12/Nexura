@@ -2,13 +2,13 @@
 import api, { route } from '@forge/api';
 import type Resolver from '@forge/resolver';
 import { DEFECT_LABEL, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
-import { listEscapes, loadWorld, type EscapeRecord } from '../db/quality';
+import { listEscapes, loadWorld, purgeAll, type EscapeRecord } from '../db/quality';
 import { analyseComplaint, currentAnalysis, markMilestone, worldConfig } from '../service/escape';
-import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo } from '../service/quality-demo';
+import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo, serviceProjects } from '../service/quality-demo';
 import { PHASES, type Phase } from '../service/assets-sync';
 import { ensureSchema } from '../service/schema-guard';
 import { gateFor, save8D } from '../service/eightd';
-import { getSettings } from '../settings';
+import { getSettings, saveSettings, type QualitySettings } from '../settings';
 
 interface Ctx { accountId?: string; extension?: { issue?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
@@ -151,6 +151,19 @@ export function registerQuality(resolver: Resolver): void {
   });
 
   // ---------------- demo world + Assets (admins) ----------------
+  resolver.define('settings.get', async () => (await getSettings()).quality);
+  resolver.define('settings.save', async ({ payload }: Req<{ quality: Partial<QualitySettings> }>) => {
+    await assertAdmin();
+    return (await saveSettings({ quality: payload.quality as QualitySettings })).quality;
+  });
+  resolver.define('admin.purge', async ({ payload }: Req<{ confirm: string }>) => {
+    await assertAdmin();
+    if (payload.confirm !== 'DELETE ALL') throw new Error('Type DELETE ALL to confirm.');
+    await ensureSchema();
+    await purgeAll();
+    return { purged: true };
+  });
+  resolver.define('qdemo.projects', async () => { await assertAdmin(); return { projects: await serviceProjects() }; });
   resolver.define('qdemo.status', async () => ({ state: await qualityDemoState(), phases: PHASES }));
   resolver.define('qdemo.load', async ({ payload }: Req<{ serviceProject: string }>) => {
     await assertAdmin();

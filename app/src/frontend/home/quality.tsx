@@ -1,5 +1,5 @@
 /** Home page: the Escapes tab and the quality demo card. */
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Box,
   Button,
@@ -36,7 +36,6 @@ export function Escapes() {
   const [detail, setDetail] = useState<EscapeViewModel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const latest = useRef(0);
 
   const load = useCallback(async () => {
     try {
@@ -47,7 +46,7 @@ export function Escapes() {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, [open]);
   useEffect(() => { void load(); }, [load]);
-  useLiveRefresh(() => void load(), latest, () => true);
+  useLiveRefresh(() => void load());
 
   const milestone = async (m: 'containment' | 'interim' | 'final') => {
     if (!open) return;
@@ -115,7 +114,7 @@ export function QualityDemoCard() {
 
   useEffect(() => { void call<{ state: QDemoState | null; phases: string[] }>('qdemo.status').then((r) => { setState(r.state); setPhases(r.phases); }); }, []);
   useEffect(() => {
-    if (state === null && !projects) void call<{ support: { key: string; name: string }[] }>('demo.projects').then((r) => setProjects(r.support.map((p) => ({ label: `${p.name} (${p.key})`, value: p.key })))).catch((e) => setMsg({ ok: false, text: String(e) }));
+    if (state === null && !projects) void call<{ projects: { key: string; name: string }[] }>('qdemo.projects').then((r) => setProjects(r.projects.map((p) => ({ label: `${p.name} (${p.key})`, value: p.key })))).catch((e) => setMsg({ ok: false, text: String(e) }));
   }, [state]);
 
   const run = async (label: string, fn: () => Promise<string>) => {

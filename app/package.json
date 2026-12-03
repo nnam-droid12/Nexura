@@ -2,20 +2,18 @@
   "name": "nexura-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Nexura Forge app: the promise ledger for customer-facing teams.",
+  "description": "Nexura Forge app: automotive quality escapes in Jira.",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run --passWithNoTests",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "deploy": "npm run build -w @nexura/core --prefix .. && npm run build:graph && forge deploy --non-interactive -e development",
-    "build:graph": "esbuild graph-ui/main.ts --bundle --format=iife --target=es2020 --minify --outfile=static/graph/main.js"
+    "deploy": "npm run build -w @nexura/core --prefix .. && forge deploy --non-interactive -e development"
   },
   "dependencies": {
     "@forge/api": "latest",
     "@forge/bridge": "latest",
     "@forge/events": "latest",
     "@forge/kvs": "latest",
-    "@forge/llm": "latest",
     "@forge/react": "latest",
     "@forge/realtime": "latest",
     "@forge/resolver": "latest",

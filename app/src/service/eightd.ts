@@ -5,7 +5,7 @@
  */
 import api, { route } from '@forge/api';
 import { closureGate, parseSortCsv, sortSummary, type EightD, type GateResult } from '@nexura/core';
-import { addActivity } from '../db/ledger';
+import { addActivity } from '../db/activity';
 import { getEscapeByIssue, saveEscape } from '../db/quality';
 import { notifyChanged } from './notify';
 import { ensureSchema } from './schema-guard';
@@ -38,7 +38,7 @@ export async function save8D(issueKey: string, patch: Partial<EightD> & { sortsC
   rec.eightD = next;
   await saveEscape(rec, null);
   const gate = closeGate(rec.escape.containedAt, next);
-  await addActivity({ at: now, kind: '8d', promise_id: null, issue_key: issueKey, actor: by, summary: `${issueKey}: 8D updated${gate.ok ? '; ready to close' : `; ${gate.missing.length} item(s) before it may close`}.` });
+  await addActivity({ at: now, kind: '8d', issue_key: issueKey, actor: by, summary: `${issueKey}: 8D updated${gate.ok ? '; ready to close' : `; ${gate.missing.length} item(s) before it may close`}.` });
   await notifyChanged([issueKey], '8d');
   return { eightD: next, gate };
 }

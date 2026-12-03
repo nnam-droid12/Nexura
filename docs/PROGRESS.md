@@ -62,3 +62,8 @@
 - **Hero children carry no own dates**, so they inherit the epic's plan (the state machine uses item due date / fix version first, epic due date as fallback).
 - **Promise ids = commentId + quote offset**: at-least-once queue delivery is idempotent.
 - **Forge SQL** for the ledger (confirmed in spike 6: 34 ms insert, 25 ms indexed select).
+
+## 2026-12-03
+- Removed the v1 promise features (tabs, triggers, Rovo actions, skill, Forge LLM, Teamwork Graph view, JQL properties, public-Jira evaluation) and dropped their tables. The last commit that has them is 6c27e64.
+- The Nexura page now has two tabs: Automotive Quality Escapes and Settings. The ticket panel is named Nexura Quality.
+- Open: Teamwork Graph needs rebuilding on the quality data to compete for that bonus prize.

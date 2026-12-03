@@ -19,7 +19,7 @@ import {
   type EscapeAnalysis,
   type QualityWorld,
 } from '@nexura/core';
-import { addActivity } from '../db/ledger';
+import { addActivity } from '../db/activity';
 import { getEscapeByIssue, listEscapes, loadWorld, saveEscape, type EscapeRecord, type EscapeStage, type EscapeTask } from '../db/quality';
 import { getSettings, type QualitySettings } from '../settings';
 import { notifyChanged } from './notify';
@@ -218,7 +218,7 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
 
   const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name ?? 'Unknown customer';
   await addActivity({
-    at: now.toISOString(), kind: 'escape', promise_id: null, issue_key: issueKey, actor: 'nexura',
+    at: now.toISOString(), kind: 'escape', issue_key: issueKey, actor: 'nexura',
     summary: analysis.escape
       ? `${cust}: ${analysis.escape.defectQty ?? '?'} pcs ${analysis.escape.defect.replace('_', ' ')} on ${analysis.escape.partNo}; ${analysis.exposure?.suspects.length ?? 0} suspect lots, ${(analysis.exposure?.totals.atRisk ?? 0).toLocaleString('en-GB')} pcs at risk; ${record.tasks.length} containment tasks.`
       : `Possible quality complaint on ${issueKey}: asked for ${analysis.questions.length} missing facts.`,
@@ -256,7 +256,7 @@ export async function markMilestone(issueKey: string, key: 'containment' | 'inte
     const moved = await moveTo(issueKey, 'in_progress');
     if (moved) { record.alerts.push(`status:${moved.toLowerCase()}`); await saveEscape(record, null); }
   }
-  await addActivity({ at: at.toISOString(), kind: 'milestone', promise_id: null, issue_key: issueKey, actor: by, summary: `${issueKey}: ${key === 'containment' ? 'containment confirmed' : key === 'interim' ? 'interim 8D sent' : '8D closed'}.` });
+  await addActivity({ at: at.toISOString(), kind: 'milestone', issue_key: issueKey, actor: by, summary: `${issueKey}: ${key === 'containment' ? 'containment confirmed' : key === 'interim' ? 'interim 8D sent' : '8D closed'}.` });
   await notifyChanged([issueKey], 'milestone');
   return record;
 }
@@ -280,7 +280,7 @@ export async function checkClocks(now = new Date()): Promise<{ checked: number; 
       if (r.alerts.includes(tag)) continue;
       if (await postComment(r.escape.issueKey, clockAlertNote(c, cust.name, world.calendar.timeZone), true)) {
         r.alerts.push(tag); changed = true; alerts++;
-        await addActivity({ at: now.toISOString(), kind: c.state === 'overdue' ? 'clock_overdue' : 'clock_due_soon', promise_id: null, issue_key: r.escape.issueKey, actor: 'nexura', summary: `${r.escape.issueKey}: ${c.label} ${c.state === 'overdue' ? 'is overdue' : 'is due soon'} (${cust.name}).` });
+        await addActivity({ at: now.toISOString(), kind: c.state === 'overdue' ? 'clock_overdue' : 'clock_due_soon', issue_key: r.escape.issueKey, actor: 'nexura', summary: `${r.escape.issueKey}: ${c.label} ${c.state === 'overdue' ? 'is overdue' : 'is due soon'} (${cust.name}).` });
       }
     }
     if (changed) {
@@ -320,7 +320,7 @@ export async function onContainmentTaskChanged(taskKey: string): Promise<{ escap
   if (await postComment(rec.escape.issueKey, body as never, true)) {
     rec.alerts.push(tag);
     await saveEscape(rec, null);
-    await addActivity({ at: new Date().toISOString(), kind: 'containment_ready', promise_id: null, issue_key: rec.escape.issueKey, actor: 'nexura', summary: `${rec.escape.issueKey}: all ${keys.length} containment tasks done; waiting for the engineer to confirm containment.` });
+    await addActivity({ at: new Date().toISOString(), kind: 'containment_ready', issue_key: rec.escape.issueKey, actor: 'nexura', summary: `${rec.escape.issueKey}: all ${keys.length} containment tasks done; waiting for the engineer to confirm containment.` });
   }
   return { escape: rec.escape.issueKey, done, total: keys.length, prompted: true };
 }
