@@ -87,7 +87,7 @@ function render(root: HTMLElement, g: GraphData) {
     const d = vertical ? `M${x1},${y1} L${x2},${y2}` : `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
     const path = svg('path', { d, class: `edge${e.alert ? ' alert' : ''} ${dl(0.15 * i)}`, 'marker-end': `url(#${e.alert ? 'arrow-alert' : 'arrow'})` });
     s.append(path);
-    if (e.label) {
+    if (e.label && !vertical) { // vertical edges are too short for a label
       const t = svg('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 6, class: 'edge-label', 'text-anchor': 'middle' });
       t.textContent = e.label;
       s.append(t);
