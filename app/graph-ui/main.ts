@@ -13,7 +13,7 @@ const GAP_Y = 16;
 /** CSP-safe stagger: delays become classes (dl-N = N × 50 ms) instead of inline styles. */
 const dl = (seconds: number) => `dl-${Math.min(80, Math.round(seconds * 20))}`;
 
-const KIND_LABEL: Record<GraphNode['kind'], string> = { goal: 'Company goal', complaint: 'Complaint', material: 'Raw material', lot: 'Suspect lot', stock: 'Our warehouse', transit: 'In transit', plant: 'Delivered' };
+const KIND_LABEL: Record<GraphNode['kind'], string> = { goal: 'Company goal', related: 'Same goal', complaint: 'Complaint', material: 'Raw material', lot: 'Suspect lot', stock: 'Our warehouse', transit: 'In transit', plant: 'Delivered' };
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string> = {}, text?: string) => {
   const e = document.createElement(tag);
@@ -30,7 +30,7 @@ const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 interface Placed extends GraphNode { x: number; y: number }
 
 /** Columns, left to right: complaint and goals, raw material, lots, places. */
-const COLUMN: Record<GraphNode['kind'], number> = { complaint: 0, goal: 0, material: 1, lot: 2, transit: 3, stock: 3, plant: 3 };
+const COLUMN: Record<GraphNode['kind'], number> = { complaint: 0, goal: 0, related: 0, material: 1, lot: 2, transit: 3, stock: 3, plant: 3 };
 
 function layout(g: GraphData): Placed[] {
   // The complaint sits level with the reported lot, and raw material skips that row, so the red line stays visible.
@@ -128,7 +128,8 @@ function render(root: HTMLElement, g: GraphData) {
   root.append(canvas);
 
   const foot = el('div', { class: 'footer' });
-  foot.append(el('span', {}, g.fromTeamworkGraph ? 'Lots and shipments: Nexura register. Goals: Teamwork Graph. Red = act first.' : 'Lots and shipments: Nexura register. No company goal found for this complaint. Red = act first.'));
+  foot.append(el('span', {}, g.fromTeamworkGraph ? 'Lots and shipments: Nexura register. Goals, related work and people: Teamwork Graph. Red = act first.' : 'Lots and shipments: Nexura register. No company goal found for this complaint. Red = act first.'));
+  if (g.people?.length) foot.append(el('span', { class: 'people' }, `On the containment tasks: ${g.people.join(', ')}`));
   root.append(foot);
 }
 

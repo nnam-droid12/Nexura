@@ -111,6 +111,7 @@ modules:
         - If lot L2611 is bad, where are the parts now?
         - Has part 7741-B failed like this before?
         - How close is Halden Motor Works to a red scorecard?
+        - Which company goals does KCQ-1 put at risk?
       followUpPrompt: Suggest one short, concrete follow-up the user is likely to want next (for example tracing a lot, drafting the D3 containment summary, or checking another customer's scorecard).
       actions:
         - escape-brief
@@ -120,6 +121,7 @@ modules:
         - recurrence-check
         - quality-stats
         - draft-8d-section
+        - goals-at-risk
   rovo:mcp:
     - key: nexura-mcp
       name: Nexura quality escapes
@@ -131,6 +133,7 @@ modules:
         - recurrence-check
         - quality-stats
         - draft-8d-section
+        - goals-at-risk
 
   action:
     - key: escape-brief
@@ -230,6 +233,17 @@ modules:
           type: string
           required: false
           description: D2 (default) or D3.
+    - key: goals-at-risk
+      name: Company goals at risk
+      function: actGoalsAtRisk
+      actionVerb: GET
+      description: Which company goals a quality complaint puts at risk, read from the Atlassian Teamwork Graph, with the other work on the same goals, the people on the linked tasks, pieces at risk and the scorecard impact.
+      inputs:
+        issueKey:
+          title: Complaint
+          type: string
+          required: false
+          description: The complaint request key, e.g. KCQ-1. Defaults to the ticket in context.
   function:
     - key: gate8d
       handler: index.gate8d
@@ -245,6 +259,8 @@ modules:
       handler: index.recurrenceAction
     - key: actQualityStats
       handler: index.qualityStatsAction
+    - key: actGoalsAtRisk
+      handler: index.goalsAtRiskAction
     - key: actDraft8D
       handler: index.draft8DAction
     - key: onIssueUpdated
@@ -293,6 +309,7 @@ permissions:
     - read:graph:issue:jira
     - read:graph:version:jira
     - read:graph:goal:atlassian
+    - read:graph:user:atlassian
     - report:personal-data
     - read:cmdb-object:jira
     - write:cmdb-object:jira

@@ -68,3 +68,9 @@
 - The Nexura page now has two tabs: Automotive Quality Escapes and Settings. The ticket panel is named Nexura Quality.
 - Open: Teamwork Graph needs rebuilding on the quality data to compete for that bonus prize.
 - Escape map: complaint, raw material, suspect lots and places from the register, plus company goals from the Teamwork Graph. Not yet checked in the browser.
+
+## 2026-12-04: Teamwork Graph goals at risk (dev 9.0.0)
+- Two new persisted queries: `goalPeers` (goals the complaint contributes to + other work items on them) and `taskPeople` (linked work items + assigned people). Keys in `app/src/twg-queries.json`.
+- `service/goals.ts` combines them (as the user) with Nexura's register; used by the map (goal → "same goal" nodes, people in the footer), the panel ("Company goals at risk") and the new Rovo action / MCP tool `goals-at-risk`.
+- New scope `read:graph:user:atlassian` (major version 9.0.0, install upgraded on one-atlas-vvvj).
+- Email request type workflow in KCQ now has In progress ("Start work" from any status), so non-safety email complaints move to In progress.

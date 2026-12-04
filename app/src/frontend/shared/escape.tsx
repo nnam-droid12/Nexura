@@ -18,6 +18,7 @@ import {
 } from '@forge/react';
 import type { escapeView } from '../../resolvers/quality';
 import { MapButton } from './map';
+import { GoalsAtRisk } from './goals';
 
 export type EscapeViewModel = ReturnType<typeof escapeView>;
 
@@ -154,6 +155,8 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
           <Text size="small">{n(e.scorecard.rejectsAfter)} rejects on {n(e.scorecard.shipped)} pcs shipped.{e.scorecard.rejectsToNextBand !== null ? ` ${n(e.scorecard.rejectsToNextBand)} more rejects would move ${e.customerName} to the next band.` : ''}</Text>
         </Stack>
       )}
+
+      {e.issueKey && <GoalsAtRisk issueKey={e.issueKey} site={site} />}
 
       {(e.recurrence.length > 0 || e.sameLine.length > 0) && (
         <SectionMessage appearance={e.recurrence.some((r) => r.closed) ? 'error' : 'warning'} title="This has happened before">

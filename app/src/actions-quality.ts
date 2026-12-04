@@ -27,8 +27,9 @@ import { currentAnalysis, worldConfig } from './service/escape';
 import { noteLinks } from './service/speak';
 import { ensureSchema } from './service/schema-guard';
 import { getSettings } from './settings';
+import { goalContext } from './service/goals';
 
-type Payload = Record<string, unknown> & { context?: { jira?: { issueKey?: string } } };
+type Payload = Record<string, unknown> & { context?: { cloudId?: string; jira?: { issueKey?: string } } };
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 const n = (x: number) => x.toLocaleString('en-GB');
@@ -239,3 +240,28 @@ export async function draft8DAction(payload: Payload) {
   return { error: 'Nexura drafts D2 and D3 from facts. D4–D8 need the team\'s investigation; ask the engineer for the root cause.' };
 }
 
+
+/** goals-at-risk: company goals this complaint puts at risk (Teamwork Graph), what else rides on them, and who is on the tasks. */
+export async function goalsAtRiskAction(payload: Payload) {
+  const issueKey = str(payload.issueKey) ?? payload.context?.jira?.issueKey;
+  if (!issueKey) return { error: 'Which complaint? Give the request key, e.g. KCQ-1.' };
+  if (!(await canSee([issueKey])).has(issueKey)) return { error: `You cannot see ${issueKey}, or it does not exist.` };
+  const g = await goalContext(issueKey, payload.context?.cloudId);
+  const cur = await currentAnalysis(issueKey);
+  const v = cur ? escapeView(cur.record, cur.analysis, cur.world) : null;
+  const base = await site();
+  const link = (k: string) => (base ? `${base}/browse/${k}` : undefined);
+  return {
+    complaint: { ticket: issueKey, ticketUrl: link(issueKey), customer: v?.customer, part: v?.part?.partNo, defect: v?.defect, piecesAtRisk: v?.exposure?.totals.atRisk ?? null, flags: v?.flags ?? [] },
+    scorecard: v?.scorecard ? { customer: v.customerName, ppmBefore: v.scorecard.ppmBefore, ppmAfter: v.scorecard.ppmAfter, bandAfter: v.scorecard.bandAfter } : null,
+    goals: g.goals.map((x) => ({
+      goal: x.name, goalUrl: x.url, due: x.due ?? null,
+      otherWorkOnThisGoal: x.related.map((r) => ({ ticket: r.key, ticketUrl: link(r.key), summary: r.summary, status: r.status, done: r.done, isQualityEscape: r.isEscape })),
+      openQualityEscapesOnThisGoal: 1 + x.related.filter((r) => r.isEscape && !r.done).length,
+    })),
+    peopleOnLinkedTasks: g.people.map((p) => p.name),
+    linkedTasks: g.tasks.map((t) => ({ ticket: t.key, ticketUrl: link(t.key), summary: t.summary })),
+    source: g.fromTeamworkGraph ? 'Goals, related work and people: Atlassian Teamwork Graph, as you see it. Escape facts: Nexura register.' : 'The Teamwork Graph did not answer. Say that no goal information is available right now; do not guess.',
+    rules: g.goals.length ? 'Only name the goals listed here. Explain the risk with the numbers given (pieces at risk, PPM after). Do not invent targets or dates.' : 'This complaint is not linked to any company goal in the Teamwork Graph. Say so, and suggest linking it to a goal in Jira.',
+  };
+}

@@ -36,6 +36,7 @@ svg { display: block; max-width: 100%; height: auto; }
 .node rect { fill: var(--raised); stroke: var(--border); stroke-width: 1.5; }
 .node.complaint rect { stroke: var(--brand); stroke-width: 2; }
 .node.plant rect { fill: var(--info-bg); }
+.node.related rect { fill: var(--ds-background-discovery, #f3f0ff); stroke: var(--ds-border-discovery, #8270db); stroke-dasharray: 4 3; }
 .node.goal rect { fill: var(--ds-background-discovery, #f3f0ff); stroke: var(--ds-border-discovery, #8270db); }
 .node.change rect { fill: var(--danger-bg); stroke: var(--danger); stroke-dasharray: 5 3; }
 .node.alert rect { stroke: var(--danger); stroke-width: 2.5; animation: alarm 1.2s ease-in-out 0.8s 4; }
@@ -56,7 +57,7 @@ svg { display: block; max-width: 100%; height: auto; }
 
 .ripple { fill: none; stroke: var(--danger); stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; animation: ripple 1.8s ease-out infinite; }
 
-.footer { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--subtle); }
+.footer { display: flex; flex-wrap: wrap; gap: 6px 16px; justify-content: space-between; align-items: center; font-size: 12px; color: var(--subtle); }
 .close { font: inherit; font-weight: 500; padding: 6px 12px; border-radius: 3px; border: none; background: var(--ds-background-neutral, #091e420f); color: var(--text); cursor: pointer; }
 .close:hover { background: var(--ds-background-neutral-hovered, #091e4224); }
 

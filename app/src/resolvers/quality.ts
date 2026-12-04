@@ -10,6 +10,7 @@ import { ensureSchema } from '../service/schema-guard';
 import { gateFor, save8D } from '../service/eightd';
 import { kvs } from '@forge/kvs';
 import { buildGraph } from './graph';
+import { goalContext, rememberCloudId } from '../service/goals';
 import { getSettings, saveSettings, type QualitySettings } from '../settings';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string } } }
@@ -148,7 +149,15 @@ export function registerQuality(resolver: Resolver): void {
     const issueKey = (await kvs.get(graphKey(context.accountId))) as string | undefined;
     if (!issueKey) throw new Error('No ticket selected.');
     await assertCanView(issueKey);
+    await rememberCloudId(context.cloudId);
     return buildGraph(issueKey, context.cloudId);
+  });
+  resolver.define('escape.goals', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    await rememberCloudId(context.cloudId);
+    return goalContext(issueKey, context.cloudId);
   });
 
   resolver.define('escape.8d', async ({ payload, context }: Req<{ issueKey?: string }>) => {

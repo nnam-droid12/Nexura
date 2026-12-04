@@ -3,15 +3,14 @@
  * Lots and shipments come from Nexura's register; company goals come from the Teamwork Graph,
  * read as the viewing user.
  */
-import api, { route } from '@forge/api';
-import { workItemContext } from '../adapters/twg';
+import { goalContext } from '../service/goals';
 import { currentAnalysis } from '../service/escape';
 import { noteLinks } from '../service/speak';
 
-export type NodeKind = 'goal' | 'complaint' | 'material' | 'lot' | 'stock' | 'transit' | 'plant';
+export type NodeKind = 'goal' | 'related' | 'complaint' | 'material' | 'lot' | 'stock' | 'transit' | 'plant';
 export interface GraphNode { id: string; kind: NodeKind; title: string; subtitle: string; url?: string; alert?: boolean }
 export interface GraphEdge { from: string; to: string; label?: string; alert?: boolean }
-export interface GraphData { title: string; summary: string; nodes: GraphNode[]; edges: GraphEdge[]; fromTeamworkGraph: boolean }
+export interface GraphData { title: string; summary: string; nodes: GraphNode[]; edges: GraphEdge[]; fromTeamworkGraph: boolean; people: string[] }
 
 const n = (x: number) => x.toLocaleString('en-GB');
 
@@ -57,18 +56,20 @@ export async function buildGraph(issueKey: string, cloudId?: string): Promise<Gr
     for (const l of p.lotNos) edges.push({ from: `lot:${l}`, to: id });
   }
 
-  let fromTeamworkGraph = false;
-  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=key`, { headers: { Accept: 'application/json' } });
-  const issueId = res.status === 200 ? ((await res.json()) as { id?: string }).id : undefined;
-  const twg = cloudId && issueId ? await workItemContext(cloudId, issueId) : null;
-  for (const g of twg?.goals.slice(0, 3) ?? []) {
-    fromTeamworkGraph = true;
-    nodes.push({ id: `goal:${g.id}`, kind: 'goal', title: g.name, subtitle: 'company goal', ...(g.url ? { url: g.url } : {}) });
-    edges.push({ from: 'complaint', to: `goal:${g.id}` });
+  const twg = await goalContext(issueKey, cloudId);
+  for (const g of twg.goals.slice(0, 3)) {
+    nodes.push({ id: `goal:${g.id}`, kind: 'goal', title: g.name, subtitle: g.related.length ? `company goal, ${g.related.length} other work items` : 'company goal', ...(g.url ? { url: g.url } : {}) });
+    edges.push({ from: 'complaint', to: `goal:${g.id}`, label: 'puts at risk', alert: true });
+    for (const o of g.related.slice(0, 4)) {
+      const id = `rel:${o.key}`;
+      if (nodes.some((x) => x.id === id)) continue;
+      nodes.push({ id, kind: 'related', title: o.key, subtitle: `${o.isEscape ? 'quality escape' : 'work item'}, ${o.status ?? ''}`.replace(/, $/, ''), alert: o.isEscape && !o.done, ...(site ? { url: `${site}/browse/${o.key}` } : {}) });
+      edges.push({ from: `goal:${g.id}`, to: id, label: 'same goal' });
+    }
   }
   return {
     title: `${issueKey}: where the suspect parts are`,
     summary: ex ? `${n(ex.totals.atRisk)} pcs at risk in ${ex.suspects.length} lots` : 'No lot traced yet',
-    nodes, edges, fromTeamworkGraph,
+    nodes, edges, fromTeamworkGraph: twg.fromTeamworkGraph && twg.goals.length > 0, people: twg.people.map((p) => p.name),
   };
 }
