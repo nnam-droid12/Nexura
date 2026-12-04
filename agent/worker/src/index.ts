@@ -16,7 +16,7 @@ export interface Env {
   TASKS: KVNamespace;
   APP_ARI: string;          // ari:cloud:ecosystem::app/<uuid> of the Photo Inspector Forge app
   GEMINI_API_KEY: string;   // secret: wrangler secret put GEMINI_API_KEY
-  GEMINI_MODEL?: string;    // default gemini-2.5-flash
+  GEMINI_MODEL?: string;    // default gemini-3.5-flash, falls back to gemini-3.5-flash-lite
   FAKE_GEMINI?: string;     // "true" in tests: no call to Google
 }
 
@@ -58,6 +58,7 @@ class Emitter {
   constructor(private env: Env, private rpcId: unknown, private write?: (obj: unknown) => Promise<void>) {}
   async status(t: TaskRec, state: State, text: string) {
     t.state = state; t.text = text; t.at = now();
+    console.log(`status ${t.id.slice(0, 8)} ${state}: ${text.slice(0, 160)}`);
     await saveTask(this.env, t);
     if (!this.write) return;
     if (this.first) { this.first = false; await this.write(rpcResult(this.rpcId, { task: taskJson(t) })); return; }
@@ -65,6 +66,7 @@ class Emitter {
   }
   async artifact(t: TaskRec, name: string, text: string) {
     const artifact = { artifactId: uuid(), name, parts: [{ text }] };
+    console.log(`artifact ${t.id.slice(0, 8)} ${name} (${text.length} chars)`);
     t.artifacts = [...t.artifacts.filter((a) => a.name !== name), artifact];
     await saveTask(this.env, t);
     if (this.write) await this.write(rpcResult(this.rpcId, { artifactUpdate: { taskId: t.id, contextId: t.contextId, artifact, append: false, lastChunk: true } }));
@@ -104,7 +106,7 @@ async function upload(env: Env, c: Caller, a: Attachment): Promise<{ uri: string
     body: JSON.stringify({ file: { display_name: a.filename.slice(0, 100) } }),
   });
   const url = start.headers.get('x-goog-upload-url');
-  if (!start.ok || !url) throw new Error(`Gemini refused the upload (${start.status}).`);
+  if (!start.ok || !url) { const why = (await start.text()).slice(0, 400); console.warn(`Gemini upload start ${start.status}: ${why}`); throw new Error(`Gemini refused the upload (${start.status}).`); }
   const src = await jira(c, `/rest/api/3/attachment/content/${encodeURIComponent(a.id)}`, { headers: { Accept: '*/*' } });
   if (!src.ok || !src.body) throw new Error(`Jira answered ${src.status} when downloading ${a.filename}.`);
   // A fixed-length stream passes the bytes through without buffering or decoding them here.
@@ -118,21 +120,28 @@ async function upload(env: Env, c: Caller, a: Attachment): Promise<{ uri: string
   return { uri: f.uri, mimeType: f.mimeType ?? a.mimeType };
 }
 
-async function inspect(env: Env, files: { uri: string; mimeType: string }[], prompt: string): Promise<unknown> {
-  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
-    method: 'POST',
-    headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }, ...files.map((f) => ({ file_data: { mime_type: f.mimeType, file_uri: f.uri } }))] }],
-      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
-    }),
-  });
-  if (r.status === 429) throw new Error('Gemini free-tier limit reached for now. Try again in a minute.');
-  if (!r.ok) throw new Error(`Gemini answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
-  const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
-  return JSON.parse(text);
+/** Tries the configured model, then current fallbacks, so a retired model does not break the agent. */
+async function inspect(env: Env, files: { uri: string; mimeType: string }[], prompt: string): Promise<{ raw: unknown; model: string }> {
+  const models = [...new Set([env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.5-flash-lite'].filter(Boolean) as string[])];
+  let last = '';
+  for (const model of models) {
+    const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }, ...files.map((f) => ({ file_data: { mime_type: f.mimeType, file_uri: f.uri } }))] }],
+        generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
+      }),
+    });
+    if (r.status === 404 || r.status === 403) { last = `${model}: ${r.status}`; console.warn(`Gemini model ${model} unavailable (${r.status}): ${(await r.text()).slice(0, 200)}`); continue; }
+    if (r.status === 429) throw new Error('Gemini free-tier limit reached for now. Try again in a minute.');
+    if (!r.ok) throw new Error(`Gemini answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+    const text = j.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? '').join('') ?? '';
+    console.log(`Gemini ${model} answered (${text.length} chars)`);
+    return { raw: JSON.parse(text), model };
+  }
+  throw new Error(`No Gemini model is available to this key (${last}).`);
 }
 
 function fakeInspection(files: string[]): unknown {
@@ -157,14 +166,15 @@ async function runInspection(env: Env, c: Caller, t: TaskRec, emit: Emitter, cor
   await emit.status(t, 'TASK_STATE_WORKING', `Found ${photos.length} photo${photos.length > 1 ? 's' : ''}: ${photos.map((p) => p.filename).join(', ')}. Sending them to Gemini…`);
   const names = photos.map((p) => p.filename);
   let raw: unknown;
+  let model = 'test model';
   if (env.FAKE_GEMINI === 'true') raw = fakeInspection(names);
   else {
     const files = [];
     for (const p of photos) files.push(await upload(env, c, p));
     await emit.status(t, 'TASK_STATE_WORKING', 'Inspecting the photos…');
-    raw = await inspect(env, files, inspectionPrompt(issue, names, correction));
+    ({ raw, model } = await inspect(env, files, inspectionPrompt(issue, names, correction)));
   }
-  const f = toFindings(raw, issue, names, env.FAKE_GEMINI === 'true' ? 'test model' : env.GEMINI_MODEL || 'gemini-2.5-flash');
+  const f = toFindings(raw, issue, names, model);
   t.findings = f;
   await emit.artifact(t, 'Photo findings', findingsMarkdown(f));
   await emit.status(t, 'TASK_STATE_INPUT_REQUIRED', `Here is what I see in the photos on **${issue.key}**. Shall I post it to the ticket as an internal note? Reply **yes** to post, **no** to discard, or tell me what to correct.`);
@@ -174,11 +184,21 @@ async function postFindings(env: Env, c: Caller, t: TaskRec, emit: Emitter, appr
   const f = t.findings!;
   const issue = t.issue!;
   await emit.status(t, 'TASK_STATE_WORKING', `Posting the findings to **${issue.key}**…`);
-  const note = await jira(c, `/rest/servicedeskapi/request/${encodeURIComponent(issue.key)}/comment`, { method: 'POST', body: JSON.stringify({ body: findingsNote(f, approver), public: false }) });
-  if (!note.ok) throw new Error(`Jira answered ${note.status} when posting the internal note.`);
+  const text = findingsNote(f, approver);
+  // Service projects: an internal note (never visible to the customer). Other projects: a normal comment.
+  let note = await jira(c, `/rest/servicedeskapi/request/${encodeURIComponent(issue.key)}/comment`, { method: 'POST', body: JSON.stringify({ body: text, public: false }) });
+  let kind = 'an internal note';
+  if (!note.ok) {
+    console.log(`internal note not possible (${note.status}); posting a comment`);
+    const doc = { type: 'doc', version: 1, content: text.split('\n').map((line) => ({ type: 'paragraph', content: line ? [{ type: 'text', text: line }] : [] })) };
+    note = await jira(c, `/rest/api/3/issue/${encodeURIComponent(issue.id)}/comment`, { method: 'POST', body: JSON.stringify({ body: doc }) });
+    kind = 'a comment';
+  }
+  if (!note.ok) throw new Error(`Jira answered ${note.status} when posting the findings.`);
   const prop = await jira(c, `/rest/api/3/issue/${encodeURIComponent(issue.id)}/properties/nexura.photoFindings`, { method: 'PUT', body: JSON.stringify({ ...f, approvedBy: approver, approvedAt: now() }) });
+  if (!prop.ok) console.warn(`could not store nexura.photoFindings: ${prop.status}`);
   const extra = prop.ok ? ' Nexura will show them in its panel.' : '';
-  await emit.status(t, 'TASK_STATE_COMPLETED', `Posted the photo findings to **${issue.key}** as an internal note.${extra}`);
+  await emit.status(t, 'TASK_STATE_COMPLETED', `Posted the photo findings to **${issue.key}** as ${kind}.${extra}`);
 }
 
 /** The person replying in the chat: the user token belongs to them. */
@@ -201,9 +221,11 @@ async function onMessage(env: Env, c: Caller, rpcId: unknown, msg: IncomingMessa
     const id = await env.TASKS.get(`ctx:${c.installationId}:${msg.contextId}`);
     const t = id ? await loadTask(env, id) : null;
     if (t && t.state === 'TASK_STATE_INPUT_REQUIRED' && t.findings) {
-      if (isApproval(text)) await postFindings(env, c, t, emit, await displayName(c));
-      else if (isRefusal(text)) await emit.status(t, 'TASK_STATE_COMPLETED', 'Understood. Nothing was posted to the ticket.');
-      else await runInspection(env, c, t, emit, text);
+      try {
+        if (isApproval(text)) await postFindings(env, c, t, emit, await displayName(c));
+        else if (isRefusal(text)) await emit.status(t, 'TASK_STATE_COMPLETED', 'Understood. Nothing was posted to the ticket.');
+        else await runInspection(env, c, t, emit, text);
+      } catch (e) { await emit.status(t, 'TASK_STATE_FAILED', `I could not finish: ${e instanceof Error ? e.message : String(e)}`); }
       return null;
     }
   }
@@ -211,7 +233,7 @@ async function onMessage(env: Env, c: Caller, rpcId: unknown, msg: IncomingMessa
   // A new job from Jira (assignment, workflow column, @mention, manual trigger, automation).
   if (data?.issue?.id && data.issue.fields?.key) {
     const t: TaskRec = {
-      id: uuid(), contextId: msg.contextId ?? uuid(), installationId: c.installationId, state: 'TASK_STATE_WORKING', text: '', at: now(), artifacts: [],
+      id: uuid(), contextId: msg.contextId || uuid(), installationId: c.installationId, state: 'TASK_STATE_WORKING', text: '', at: now(), artifacts: [],
       issue: { id: String(data.issue.id), key: data.issue.fields.key, summary: data.issue.fields.summary ?? '', description: data.issue.fields.description ?? '' },
     };
     try { await runInspection(env, c, t, emit); } catch (e) { await emit.status(t, 'TASK_STATE_FAILED', `I could not finish the photo inspection: ${e instanceof Error ? e.message : String(e)}`); }
@@ -219,6 +241,7 @@ async function onMessage(env: Env, c: Caller, rpcId: unknown, msg: IncomingMessa
   }
 
   // Plain chat with no work item: explain, as a single message.
+  console.log('no work item in the message: answering as chat');
   return rpcResult(rpcId, { message: { role: 'ROLE_AGENT', messageId: uuid(), ...(msg.contextId ? { contextId: msg.contextId } : {}), parts: [{ text: 'I inspect the photos on a customer quality complaint. Assign a complaint to me (or move it to the Photo inspection column) and I will read the label and describe the defect, then ask you before I post anything.' }] } });
 }
 
@@ -243,7 +266,7 @@ function sse(ctx: ExecutionContext, work: (write: (obj: unknown) => Promise<void
   const w = writable.getWriter();
   const enc = new TextEncoder();
   const write = (obj: unknown) => w.write(enc.encode(`data: ${JSON.stringify(obj)}\n\n`));
-  ctx.waitUntil(work(write).catch((e) => console.error(String(e))).finally(() => w.close()));
+  ctx.waitUntil(work(write).catch((e) => console.error(`stream work failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`)).finally(() => w.close()));
   return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } });
 }
 
@@ -258,7 +281,8 @@ export default {
     let body: { id?: unknown; method?: string; params?: { id?: string; message?: IncomingMessage } };
     try { body = await req.json(); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
     const { id: rpcId, method, params } = body;
-    console.log(`${method} from installation ${caller.installationId.slice(-8)}`);
+    console.log(`${method} from installation ${caller.installationId.slice(-8)} userToken=${caller.userToken ? 'yes' : 'no'}`);
+    console.log(`params: ${JSON.stringify(params, (k, v) => (k === 'description' && typeof v === 'string' ? `${v.slice(0, 60)}…` : v)).slice(0, 1500)}`);
 
     switch (method) {
       case 'SendStreamingMessage':
