@@ -60,6 +60,7 @@ export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWo
     questions: a.questions,
     labels: a.labels.map((l) => ({ file: l.file, part: l.facts.partNo ?? null, lot: l.facts.lotNo ?? null, qty: l.facts.qty ?? null, supplier: l.facts.supplier ?? null })),
     labelMismatches: a.labelCheck.mismatches,
+    inspection: record.inspection ?? null,
     d2: record.eightD.d2Problem ?? null,
     customerName: cust?.name ?? null,
     atRiskLabel: a.exposure ? `${n(a.exposure.totals.atRisk)} pcs at risk` : null,

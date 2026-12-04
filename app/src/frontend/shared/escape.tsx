@@ -79,7 +79,7 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
         </SectionMessage>
       )}
 
-      {e.issueKey && <PhotoFindings issueKey={e.issueKey} />}
+      {e.issueKey && <PhotoFindings issueKey={e.issueKey} inspection={e.inspection} site={site} />}
 
       {e.questions.length > 0 && (
         <SectionMessage appearance="warning" title="Still to confirm with the customer">

@@ -73,6 +73,8 @@ export interface EscapeRecord {
   demo?: boolean;
   /** Barcode facts decoded from label photos on the complaint. */
   labels?: { file: string; facts: import('@nexura/core').LabelFacts }[];
+  /** Linked work item where the Photo Inspector agent inspects the complaint's photos. */
+  inspection?: { key: string; assigned: boolean; at: string };
 }
 
 interface EscapeRow { id: string; body: string }

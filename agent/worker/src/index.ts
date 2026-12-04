@@ -30,7 +30,7 @@ const TERMINAL: State[] = ['TASK_STATE_COMPLETED', 'TASK_STATE_CANCELED', 'TASK_
 interface Issue { id: string; key: string; summary: string; description: string }
 interface TaskRec {
   id: string; contextId: string; installationId: string; state: State; text: string; at: string;
-  issue?: Issue; findings?: Findings; artifacts: { artifactId: string; name: string; parts: { text: string }[] }[];
+  issue?: Issue; source?: Issue | null; findings?: Findings; artifacts: { artifactId: string; name: string; parts: { text: string }[] }[];
 }
 interface Caller { installationId: string; apiBaseUrl: string; userToken: string | null }
 
@@ -155,9 +155,31 @@ function fakeInspection(files: string[]): unknown {
 
 // ---------------- the work ----------------
 
+/** Plain text of an Atlassian Document Format value. */
+function adfText(node: unknown): string {
+  if (!node || typeof node !== 'object') return typeof node === 'string' ? node : '';
+  const n = node as { type?: string; text?: string; content?: unknown[] };
+  const inner = (n.content ?? []).map(adfText).join(n.type === 'doc' ? '\n' : '');
+  return (n.text ?? '') + inner + (n.type === 'paragraph' ? '\n' : '');
+}
+
+/**
+ * Nexura opens inspections as "Photo inspection for KCQ-31" work items whose description starts with
+ * "Complaint: KCQ-31". The photos and the complaint text then come from that complaint.
+ */
+async function sourceComplaint(c: Caller, issue: Issue): Promise<Issue | null> {
+  const key = (`${issue.description}\n${issue.summary}`.match(/Complaint:\s*([A-Z][A-Z0-9_]+-\d+)/) ?? issue.summary.match(/Photo inspection for ([A-Z][A-Z0-9_]+-\d+)/))?.[1];
+  if (!key || key === issue.key) return null;
+  const r = await jira(c, `/rest/api/3/issue/${encodeURIComponent(key)}?fields=summary,description`);
+  if (!r.ok) throw new Error(`I cannot open the complaint ${key} (Jira answered ${r.status}). Check that you can see it.`);
+  const j = (await r.json()) as { id: string; key: string; fields: { summary?: string; description?: unknown } };
+  return { id: j.id, key: j.key, summary: j.fields.summary ?? '', description: adfText(j.fields.description).trim() };
+}
+
 async function runInspection(env: Env, c: Caller, t: TaskRec, emit: Emitter, correction?: string): Promise<void> {
-  const issue = t.issue!;
-  await emit.status(t, 'TASK_STATE_WORKING', `Looking for photos on **${issue.key}**…`);
+  if (t.source === undefined) t.source = await sourceComplaint(c, t.issue!);
+  const issue = t.source ?? t.issue!;
+  await emit.status(t, 'TASK_STATE_WORKING', t.source ? `Reading complaint **${issue.key}** and looking for its photos…` : `Looking for photos on **${issue.key}**…`);
   const photos = await photosOf(c, issue.id);
   if (!photos.length) {
     await emit.status(t, 'TASK_STATE_COMPLETED', `**${issue.key}** has no photos attached (JPEG, PNG or WebP). Ask the customer for a photo of the box label and a close-up of a defective part, then assign me again.`);
@@ -182,7 +204,7 @@ async function runInspection(env: Env, c: Caller, t: TaskRec, emit: Emitter, cor
 
 async function postFindings(env: Env, c: Caller, t: TaskRec, emit: Emitter, approver: string): Promise<void> {
   const f = t.findings!;
-  const issue = t.issue!;
+  const issue = t.source ?? t.issue!;
   await emit.status(t, 'TASK_STATE_WORKING', `Posting the findings to **${issue.key}**…`);
   const text = findingsNote(f, approver);
   // Service projects: an internal note (never visible to the customer). Other projects: a normal comment.
@@ -198,6 +220,12 @@ async function postFindings(env: Env, c: Caller, t: TaskRec, emit: Emitter, appr
   const prop = await jira(c, `/rest/api/3/issue/${encodeURIComponent(issue.id)}/properties/nexura.photoFindings`, { method: 'PUT', body: JSON.stringify({ ...f, approvedBy: approver, approvedAt: now() }) });
   if (!prop.ok) console.warn(`could not store nexura.photoFindings: ${prop.status}`);
   const extra = prop.ok ? ' Nexura will show them in its panel.' : '';
+  if (t.source && t.issue) {
+    // Leave a trace on the inspection work item too.
+    const doc = { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text: `Findings approved by ${approver} and posted to ${issue.key}: ${f.summary}` }] }] };
+    const r = await jira(c, `/rest/api/3/issue/${encodeURIComponent(t.issue.id)}/comment`, { method: 'POST', body: JSON.stringify({ body: doc }) });
+    if (!r.ok) console.warn(`could not comment on ${t.issue.key}: ${r.status}`);
+  }
   await emit.status(t, 'TASK_STATE_COMPLETED', `Posted the photo findings to **${issue.key}** as ${kind}.${extra}`);
 }
 

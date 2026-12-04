@@ -81,7 +81,7 @@ interface TypeChoice { id: string; name: string; subtask: boolean }
  * Which issue type to use for containment work in a project: the configured name if it exists;
  * otherwise a sub-task type (when the tasks live under the complaint itself), else a task-like type.
  */
-async function chooseIssueType(projectKey: string, preferred: string, underComplaint: boolean): Promise<TypeChoice | null> {
+export async function chooseIssueType(projectKey: string, preferred: string, underComplaint: boolean): Promise<TypeChoice | null> {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/createmeta/${projectKey}/issuetypes?maxResults=100`, { headers: { Accept: 'application/json' } });
   if (res.status !== 200) return null;
   const j = (await res.json()) as { issueTypes?: { id: string; name: string; subtask: boolean }[]; values?: { id: string; name: string; subtask: boolean }[] };
@@ -175,6 +175,7 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     questions: analysis.questions,
     demo: existing?.demo ?? opts.demo,
     labels,
+    inspection: existing?.inspection,
   };
   record.stage = stageOf(record, analysis);
 
@@ -198,6 +199,15 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
       exposure: analysis.exposure ?? undefined,
       defectEvidence: analysis.parsed.defectEvidence,
     });
+  }
+
+  // Photos go to the Photo Inspector agent (a separate, optional app) through a linked work item.
+  if (q.inspectionSpace && !record.inspection && !opts.demo) {
+    try {
+      const { requestPhotoInspection } = await import('./inspection');
+      const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name;
+      await requestPhotoInspection(issueKey, record, q.inspectionSpace, [cust, record.escape.partNo, record.escape.defect.replace('_', ' ')].filter(Boolean).join(', '));
+    } catch (e) { console.warn(`[nexura] photo inspection not opened for ${issueKey}: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
   await saveEscape(record, nextDue(analysis));

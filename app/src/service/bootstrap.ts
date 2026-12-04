@@ -69,6 +69,13 @@ export async function runBootstrap(spec: string): Promise<void> {
       console.log(`[nexura] bootstrap analyse ${key}: ${JSON.stringify(r)}`);
     }
   }
+  // `KCQ:inspection=QT` sets the space for photo inspections.
+  for (const step of steps.filter((x) => x.startsWith('inspection='))) {
+    const { saveSettings } = await import('../settings');
+    const st = await saveSettings({ quality: { inspectionSpace: step.slice('inspection='.length) } as never });
+    out[step] = st.quality.inspectionSpace;
+    console.log(`[nexura] bootstrap photo inspection space: ${st.quality.inspectionSpace}`);
+  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();

@@ -17,6 +17,8 @@ export interface QualitySettings {
   holidays: string[];
   /** Suspect window either side of a reported lot, hours. */
   windowHours: number;
+  /** Ordinary Jira space where photo inspections are handed to the Photo Inspector agent; empty = off. */
+  inspectionSpace: string;
 }
 
 export const DEFAULT_QUALITY: QualitySettings = {
@@ -27,6 +29,7 @@ export const DEFAULT_QUALITY: QualitySettings = {
   timeZone: 'Europe/London',
   holidays: ['2026-12-25', '2026-12-28', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28'],
   windowHours: 48,
+  inspectionSpace: '',
 };
 
 const KEY = 'nexura:settings';
@@ -53,6 +56,7 @@ export function validateQuality(q: QualitySettings): QualitySettings {
     createTasks: q.createTasks !== false,
     timeZone: q.timeZone,
     holidays: [...new Set((q.holidays ?? []).map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort(),
+    inspectionSpace: String(q.inspectionSpace ?? '').trim().toUpperCase(),
     windowHours: Number.isFinite(hours) ? Math.min(Math.max(hours, 0), 24 * 30) : DEFAULT_QUALITY.windowHours,
   };
 }

@@ -4,7 +4,7 @@ import { view } from '@forge/bridge';
 import { call } from '../shared/ui';
 import { Escapes, QualityDemoCard } from './quality';
 
-interface Quality { projects: string[]; actionsProject: string; taskType: string; createTasks: boolean; timeZone: string; holidays: string[]; windowHours: number }
+interface Quality { projects: string[]; actionsProject: string; taskType: string; createTasks: boolean; timeZone: string; holidays: string[]; windowHours: number; inspectionSpace: string }
 const val = (e: { target: { value?: unknown } }) => String(e.target.value ?? '');
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
@@ -34,6 +34,7 @@ function SettingsTab() {
         <Stack space="space.150">
           <Heading as="h4">Settings</Heading>
           <Box><Label labelFor="projects">Service projects where customer complaints arrive (keys, comma separated)</Label><Textfield id="projects" value={projects} onChange={(e) => setProjects(val(e))} placeholder="KCQ" /></Box>
+          <Box><Label labelFor="inspection">Space for photo inspections by the Nexura Photo Inspector agent (an ordinary Jira space; empty = off)</Label><Textfield id="inspection" value={q.inspectionSpace ?? ''} onChange={(e) => setQ({ ...q, inspectionSpace: val(e) })} /></Box>
           <Box><Label labelFor="actions">Project for containment tasks (empty = same project as the complaint)</Label><Textfield id="actions" value={q.actionsProject} onChange={(e) => setQ({ ...q, actionsProject: val(e) })} /></Box>
           <Box><Label labelFor="type">Work type for containment tasks</Label><Textfield id="type" value={q.taskType} onChange={(e) => setQ({ ...q, taskType: val(e) })} /></Box>
           <Inline space="space.100" alignBlock="center"><Toggle id="tasks" isChecked={q.createTasks} onChange={() => setQ({ ...q, createTasks: !q.createTasks })} /><Label labelFor="tasks">Create containment tasks automatically</Label></Inline>
