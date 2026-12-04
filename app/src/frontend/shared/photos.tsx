@@ -1,6 +1,6 @@
 /** Photo findings from the Nexura Photo Inspector agent, shown once a person approved them. */
 import React, { useEffect, useState } from 'react';
-import { Heading, Inline, Link, Lozenge, SectionMessage, Stack, Text } from '@forge/react';
+import { Button, Heading, Inline, Link, Lozenge, SectionMessage, Stack, Text } from '@forge/react';
 import { call } from './ui';
 
 interface Photo { file: string; shows: string; defect: string; where: string; size: string; count: number | null; observation: string; confidence: string }
@@ -11,15 +11,26 @@ const WORD: Record<string, string> = { crack: 'Crack / fracture', burr: 'Burr / 
 export function PhotoFindings({ issueKey, inspection, site }: { issueKey: string; inspection?: { key: string; assigned: boolean } | null; site?: string | null }) {
   const [f, setF] = useState<Findings | null>(null);
   useEffect(() => { void call<{ findings: Findings | null }>('escape.photos', { issueKey }).then((r) => setF(r.findings)).catch(() => setF(null)); }, [issueKey]);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [handed, setHanded] = useState<string | null>(null);
+  const href = (k: string) => (site ? `${site}/browse/${k}` : `/browse/${k}`);
+  const ask = async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await call<{ key: string }>('escape.inspect', { issueKey }); setHanded(r.key); setMsg({ ok: true, text: `Sent to the Nexura Photo Inspector agent. Open ${r.key} to watch it work and approve the findings.` }); }
+    catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
+    finally { setBusy(false); }
+  };
+  const key = handed ?? inspection?.key;
+  const button = <Inline space="space.100" alignBlock="center"><Button appearance={f ? 'subtle' : 'default'} isDisabled={busy} onClick={ask}>{busy ? 'Sending…' : f ? 'Inspect the photos again' : 'Inspect the photos with the agent'}</Button>{key && <Link href={href(key)} openNewTab>{key}</Link>}</Inline>;
+  const note = msg && <SectionMessage appearance={msg.ok ? 'success' : 'warning'}><Text>{msg.text}</Text></SectionMessage>;
   if (!f) {
-    if (!inspection) return null;
     return (
-      <Stack space="space.050">
+      <Stack space="space.075">
         <Heading as="h4">Photo inspection</Heading>
-        <Text>
-          <Link href={site ? `${site}/browse/${inspection.key}` : `/browse/${inspection.key}`} openNewTab>{inspection.key}</Link>
-          {inspection.assigned ? ': the Nexura Photo Inspector agent is reading the photos. Open it to review and approve the findings.' : ': assign it to Nexura Photo Inspector to have the photos read.'}
-        </Text>
+        <Text size="small">The Nexura Photo Inspector agent reads the photos on this complaint, describes the defect and checks the labels against the email. Nothing is posted until you approve.</Text>
+        {button}
+        {note}
       </Stack>
     );
   }
@@ -39,6 +50,8 @@ export function PhotoFindings({ issueKey, inspection, site }: { issueKey: string
           {f.checks.map((c) => <Text key={c}>{c}</Text>)}
         </SectionMessage>
       )}
+      {button}
+      {note}
       <Text size="small">Read by the Nexura Photo Inspector agent ({f.model}){f.approvedBy ? `, approved by ${f.approvedBy}` : ''}. Describes what is visible; root cause stays with the team.</Text>
     </Stack>
   );

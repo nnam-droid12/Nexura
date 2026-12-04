@@ -3,7 +3,7 @@ import api, { route } from '@forge/api';
 import type Resolver from '@forge/resolver';
 import { DEFECT_LABEL, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
 import { listEscapes, loadWorld, purgeAll, type EscapeRecord } from '../db/quality';
-import { analyseComplaint, currentAnalysis, markMilestone, worldConfig } from '../service/escape';
+import { analyseComplaint, currentAnalysis, inspectPhotos, markMilestone, worldConfig } from '../service/escape';
 import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo, serviceProjects } from '../service/quality-demo';
 import { PHASES, type Phase } from '../service/assets-sync';
 import { ensureSchema } from '../service/schema-guard';
@@ -160,6 +160,12 @@ export function registerQuality(resolver: Resolver): void {
     const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/properties/nexura.photoFindings`, { headers: { Accept: 'application/json' } });
     if (res.status !== 200) return { findings: null };
     return { findings: ((await res.json()) as { value?: unknown }).value ?? null };
+  });
+  resolver.define('escape.inspect', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    return inspectPhotos(issueKey);
   });
   resolver.define('escape.goals', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;

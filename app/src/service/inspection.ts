@@ -2,7 +2,7 @@
  * Hand a complaint's photos to the Nexura Photo Inspector agent.
  *
  * Jira does not offer agents on service-project work items yet, so Nexura opens a linked work item in an
- * ordinary inspection space (Settings: "Space for photo inspections") and assigns it to the agent. The agent
+ * ordinary inspection space (Settings: "Space for photo inspections"); a person then hands it to the agent. The agent
  * reads the photos from the complaint itself through the "Complaint: KEY" line, so nothing is copied, and
  * after a person approves it posts the findings back on the complaint.
  */
@@ -38,7 +38,8 @@ async function photoNames(issueKey: string): Promise<string[]> {
 const para = (text: string, marks?: { type: string }[]) => ({ type: 'paragraph', content: [{ type: 'text', text, ...(marks ? { marks } : {}) }] });
 
 /**
- * Opens the inspection work item once per complaint, links it and assigns the agent.
+ * Opens the inspection work item once per complaint and links it. It is not assigned here: Jira starts an
+ * agent only when a person (or an automation rule) hands it the work, so `assignInspector` runs as the user.
  * Returns the inspection key, or null when there is nothing to do.
  */
 export async function requestPhotoInspection(complaintKey: string, record: EscapeRecord, space: string, headline: string): Promise<string | null> {
@@ -70,12 +71,22 @@ export async function requestPhotoInspection(complaintKey: string, record: Escap
   });
   if (link.status >= 300) console.warn(`[nexura] could not link ${key} to ${complaintKey}: ${link.status}`);
 
-  const agent = await agentAccountId();
-  if (agent) {
-    const a = await api.asApp().requestJira(route`/rest/api/3/issue/${key}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId: agent }) });
-    record.inspection.assigned = a.status < 300;
-    if (a.status >= 300) console.warn(`[nexura] could not assign ${key} to the Photo Inspector: ${a.status} ${(await a.text()).slice(0, 200)}`);
-  }
-  console.log(`[nexura] ${complaintKey}: photo inspection ${key} opened${record.inspection.assigned ? ' and assigned to the Photo Inspector' : ''}`);
+  console.log(`[nexura] ${complaintKey}: photo inspection ${key} opened`);
   return key;
+}
+
+/**
+ * Hands the inspection to the agent as the signed-in user (a person's assignment is what starts the agent).
+ * If it is already assigned to the agent, it is unassigned first so the agent starts a fresh session.
+ */
+export async function assignInspector(inspectionKey: string): Promise<void> {
+  const agent = await agentAccountId();
+  if (!agent) throw new Error('The Nexura Photo Inspector app is not installed on this site.');
+  const cur = await api.asUser().requestJira(route`/rest/api/3/issue/${inspectionKey}?fields=assignee`, { headers: { Accept: 'application/json' } });
+  if (cur.status !== 200) throw new Error(`You cannot open ${inspectionKey}.`);
+  const assignee = ((await cur.json()) as { fields?: { assignee?: { accountId?: string } | null } }).fields?.assignee?.accountId;
+  if (assignee === agent) await api.asUser().requestJira(route`/rest/api/3/issue/${inspectionKey}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId: null }) });
+  const a = await api.asUser().requestJira(route`/rest/api/3/issue/${inspectionKey}/assignee`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ accountId: agent }) });
+  if (a.status >= 300) throw new Error(`Jira did not let you assign ${inspectionKey} to the Photo Inspector (${a.status}).`);
+  console.log(`[nexura] ${inspectionKey}: handed to the Photo Inspector by a user`);
 }

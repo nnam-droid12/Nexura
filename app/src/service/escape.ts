@@ -366,3 +366,22 @@ export async function moveOnOpen(issueKey: string, safety: boolean): Promise<str
   if (safety) return (await moveTo(issueKey, 'escalated')) ?? (await moveTo(issueKey, 'in_progress'));
   return moveTo(issueKey, 'in_progress');
 }
+
+/** Opens (if needed) the photo inspection for a complaint and hands it to the agent as the signed-in user. */
+export async function inspectPhotos(issueKey: string): Promise<{ key: string }> {
+  const cur = await currentAnalysis(issueKey);
+  if (!cur) throw new Error(`${issueKey} is not a tracked quality escape.`);
+  const q = (await getSettings()).quality;
+  if (!q.inspectionSpace) throw new Error('Set the space for photo inspections in Nexura settings first.');
+  const { requestPhotoInspection, assignInspector } = await import('./inspection');
+  const { record, analysis, world } = cur;
+  if (!record.inspection) {
+    const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name;
+    const key = await requestPhotoInspection(issueKey, record, q.inspectionSpace, [cust, record.escape.partNo, record.escape.defect.replace('_', ' ')].filter(Boolean).join(', '));
+    if (!key) throw new Error(`${issueKey} has no photos to inspect.`);
+  }
+  await assignInspector(record.inspection!.key);
+  record.inspection!.assigned = true;
+  await saveEscape(record, nextDue(analysis));
+  return { key: record.inspection!.key };
+}
