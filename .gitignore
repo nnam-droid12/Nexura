@@ -29,3 +29,5 @@ Thumbs.db
 
 # built bundles
 app/static/graph/main.js
+.wrangler/
+.dev.vars

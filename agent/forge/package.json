@@ -1,0 +1,6 @@
+{
+  "name": "nexura-photo-inspector",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Forge app that registers the Nexura Photo Inspector remote agent in Jira. No code: the work runs in ../worker."
+}

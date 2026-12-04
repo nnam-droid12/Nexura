@@ -19,6 +19,7 @@ import {
 import type { escapeView } from '../../resolvers/quality';
 import { MapButton } from './map';
 import { GoalsAtRisk } from './goals';
+import { PhotoFindings } from './photos';
 
 export type EscapeViewModel = ReturnType<typeof escapeView>;
 
@@ -77,6 +78,8 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
           {e.labelMismatches.map((m) => <Text key={m}><Strong>Label and email disagree:</Strong> {m}</Text>)}
         </SectionMessage>
       )}
+
+      {e.issueKey && <PhotoFindings issueKey={e.issueKey} />}
 
       {e.questions.length > 0 && (
         <SectionMessage appearance="warning" title="Still to confirm with the customer">

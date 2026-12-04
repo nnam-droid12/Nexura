@@ -1,0 +1,48 @@
+app:
+  id: ari:cloud:ecosystem::app/83def08f-536e-4532-a3e2-0b3ea1afb1d3
+  runtime:
+    name: nodejs24.x
+modules:
+  # A remote agent: Jira hands it a complaint, it inspects the photos with Gemini on the remote,
+  # and asks a person before writing anything back. See ../README.md.
+  rovo:agentConnector:
+    - key: nexura-photo-inspector
+      name: Nexura Photo Inspector
+      icon: resource:agent-resources;photo-inspector.svg
+      description: Reads the photos on a customer quality complaint (box labels and
+        defective parts), describes the defect, checks the label against the
+        email, and posts the findings only after you approve.
+      productContexts:
+        - jira
+      conversationStarters:
+        - What can you inspect?
+      protocols:
+        agent2Agent:
+          version: "1.0"
+          jsonRpcTransport:
+            endpoint: a2a-json-rpc
+            streaming: true
+  endpoint:
+    - key: a2a-json-rpc
+      remote: photo-inspector-remote
+      route:
+        path: /a2a/json-rpc
+      auth:
+        appUserToken:
+          enabled: true
+remotes:
+  - key: photo-inspector-remote
+    baseUrl: https://nexura-photo-inspector.nexura-photo-inspector-worker.workers.dev
+    operations:
+      - compute
+      - fetch
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - write:servicedesk-request
+    - read:app-user-token
+resources:
+  - key: agent-resources
+    path: resources

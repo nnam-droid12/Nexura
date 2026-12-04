@@ -152,6 +152,14 @@ export function registerQuality(resolver: Resolver): void {
     await rememberCloudId(context.cloudId);
     return buildGraph(issueKey, context.cloudId);
   });
+  // Findings the Nexura Photo Inspector agent stored after a person approved them.
+  resolver.define('escape.photos', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/properties/nexura.photoFindings`, { headers: { Accept: 'application/json' } });
+    if (res.status !== 200) return { findings: null };
+    return { findings: ((await res.json()) as { value?: unknown }).value ?? null };
+  });
   resolver.define('escape.goals', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');

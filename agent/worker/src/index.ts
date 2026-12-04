@@ -1,0 +1,303 @@
+/**
+ * Nexura Photo Inspector: an A2A 1.0 remote agent for Jira, on Cloudflare Workers.
+ *
+ * Jira -> Forge (rovo:agentConnector) -> this Worker. Assign a complaint to the agent (or drag it to its
+ * workflow column) and it reads the ticket's photos with Gemini, streams the findings, and asks a person to
+ * approve before anything is written back. On approval it posts an internal note and stores the findings in
+ * the issue property `nexura.photoFindings`, which the Nexura app shows in its panel.
+ *
+ * Photos are streamed from Jira to Gemini's Files API without being decoded here, so the Worker stays within
+ * the free plan's CPU limit.
+ */
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from 'jose';
+import { findingsMarkdown, findingsNote, inspectionPrompt, isApproval, isRefusal, RESPONSE_SCHEMA, toFindings, type Findings } from './findings';
+
+export interface Env {
+  TASKS: KVNamespace;
+  APP_ARI: string;          // ari:cloud:ecosystem::app/<uuid> of the Photo Inspector Forge app
+  GEMINI_API_KEY: string;   // secret: wrangler secret put GEMINI_API_KEY
+  GEMINI_MODEL?: string;    // default gemini-2.5-flash
+  FAKE_GEMINI?: string;     // "true" in tests: no call to Google
+}
+
+const JWKS = createRemoteJWKSet(new URL('https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json'));
+const MAX_PHOTOS = 6;
+const MAX_BYTES = 15 * 1024 * 1024;
+
+type State = 'TASK_STATE_WORKING' | 'TASK_STATE_INPUT_REQUIRED' | 'TASK_STATE_COMPLETED' | 'TASK_STATE_CANCELED' | 'TASK_STATE_FAILED' | 'TASK_STATE_REJECTED';
+const TERMINAL: State[] = ['TASK_STATE_COMPLETED', 'TASK_STATE_CANCELED', 'TASK_STATE_FAILED', 'TASK_STATE_REJECTED'];
+
+interface Issue { id: string; key: string; summary: string; description: string }
+interface TaskRec {
+  id: string; contextId: string; installationId: string; state: State; text: string; at: string;
+  issue?: Issue; findings?: Findings; artifacts: { artifactId: string; name: string; parts: { text: string }[] }[];
+}
+interface Caller { installationId: string; apiBaseUrl: string; userToken: string | null }
+
+// ---------------- protocol helpers ----------------
+
+const uuid = () => crypto.randomUUID();
+const now = () => new Date().toISOString();
+const agentMessage = (t: TaskRec, text: string) => ({ role: 'ROLE_AGENT', messageId: uuid(), taskId: t.id, contextId: t.contextId, parts: [{ text }] });
+const taskJson = (t: TaskRec) => ({ id: t.id, contextId: t.contextId, status: { state: t.state, message: agentMessage(t, t.text), timestamp: t.at }, ...(t.artifacts.length ? { artifacts: t.artifacts } : {}) });
+const rpcResult = (id: unknown, result: unknown) => ({ jsonrpc: '2.0', id, result });
+const rpcError = (id: unknown, code: number, message: string, reason: string) => ({
+  jsonrpc: '2.0', id, error: { code, message, data: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason, domain: 'a2a-protocol.org', metadata: {} }] },
+});
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+const loadTask = async (env: Env, id: string) => (await env.TASKS.get<TaskRec>(`task:${id}`, 'json')) ?? null;
+const saveTask = async (env: Env, t: TaskRec) => {
+  await env.TASKS.put(`task:${t.id}`, JSON.stringify(t), { expirationTtl: 60 * 60 * 24 * 7 });
+  await env.TASKS.put(`ctx:${t.installationId}:${t.contextId}`, t.id, { expirationTtl: 60 * 60 * 24 * 7 });
+};
+
+/** One place that changes task state: saves it and, when streaming, sends the event. */
+class Emitter {
+  private first = true;
+  constructor(private env: Env, private rpcId: unknown, private write?: (obj: unknown) => Promise<void>) {}
+  async status(t: TaskRec, state: State, text: string) {
+    t.state = state; t.text = text; t.at = now();
+    await saveTask(this.env, t);
+    if (!this.write) return;
+    if (this.first) { this.first = false; await this.write(rpcResult(this.rpcId, { task: taskJson(t) })); return; }
+    await this.write(rpcResult(this.rpcId, { statusUpdate: { taskId: t.id, contextId: t.contextId, status: { state, message: agentMessage(t, text), timestamp: t.at } } }));
+  }
+  async artifact(t: TaskRec, name: string, text: string) {
+    const artifact = { artifactId: uuid(), name, parts: [{ text }] };
+    t.artifacts = [...t.artifacts.filter((a) => a.name !== name), artifact];
+    await saveTask(this.env, t);
+    if (this.write) await this.write(rpcResult(this.rpcId, { artifactUpdate: { taskId: t.id, contextId: t.contextId, artifact, append: false, lastChunk: true } }));
+  }
+}
+
+// ---------------- Jira (as the invoking user) ----------------
+
+async function jira(c: Caller, path: string, init: RequestInit = {}): Promise<Response> {
+  if (!c.userToken) throw new Error('Jira did not send a user token.');
+  return fetch(`${c.apiBaseUrl.replace(/\/+$/, '')}${path}`, {
+    ...init,
+    headers: { Authorization: `Bearer ${c.userToken}`, Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers ?? {}) },
+  });
+}
+
+interface Attachment { id: string; filename: string; mimeType: string; size: number }
+async function photosOf(c: Caller, issueId: string): Promise<Attachment[]> {
+  const r = await jira(c, `/rest/api/3/issue/${encodeURIComponent(issueId)}?fields=attachment`);
+  if (!r.ok) throw new Error(`Jira answered ${r.status} when listing the photos.`);
+  const j = (await r.json()) as { fields?: { attachment?: Attachment[] } };
+  return (j.fields?.attachment ?? []).filter((a) => /^image\/(jpeg|png|webp|heic|heif)$/i.test(a.mimeType) && a.size > 0 && a.size <= MAX_BYTES).slice(0, MAX_PHOTOS);
+}
+
+// ---------------- Gemini ----------------
+
+const GEMINI = 'https://generativelanguage.googleapis.com';
+
+/** Streams one attachment from Jira into Gemini's Files API and returns its file URI. */
+async function upload(env: Env, c: Caller, a: Attachment): Promise<{ uri: string; mimeType: string }> {
+  const start = await fetch(`${GEMINI}/upload/v1beta/files`, {
+    method: 'POST',
+    headers: {
+      'x-goog-api-key': env.GEMINI_API_KEY, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(a.size), 'X-Goog-Upload-Header-Content-Type': a.mimeType, 'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ file: { display_name: a.filename.slice(0, 100) } }),
+  });
+  const url = start.headers.get('x-goog-upload-url');
+  if (!start.ok || !url) throw new Error(`Gemini refused the upload (${start.status}).`);
+  const src = await jira(c, `/rest/api/3/attachment/content/${encodeURIComponent(a.id)}`, { headers: { Accept: '*/*' } });
+  if (!src.ok || !src.body) throw new Error(`Jira answered ${src.status} when downloading ${a.filename}.`);
+  // A fixed-length stream passes the bytes through without buffering or decoding them here.
+  const FLS = (globalThis as unknown as { FixedLengthStream?: new (n: number) => TransformStream }).FixedLengthStream;
+  let body: BodyInit;
+  if (FLS) { const fls = new FLS(a.size); void src.body.pipeTo(fls.writable); body = fls.readable; } else body = await src.arrayBuffer();
+  const done = await fetch(url, { method: 'POST', headers: { 'Content-Length': String(a.size), 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' }, body });
+  if (!done.ok) throw new Error(`Gemini could not store ${a.filename} (${done.status}).`);
+  const f = ((await done.json()) as { file?: { uri?: string; mimeType?: string } }).file;
+  if (!f?.uri) throw new Error(`Gemini did not return a file for ${a.filename}.`);
+  return { uri: f.uri, mimeType: f.mimeType ?? a.mimeType };
+}
+
+async function inspect(env: Env, files: { uri: string; mimeType: string }[], prompt: string): Promise<unknown> {
+  const model = env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }, ...files.map((f) => ({ file_data: { mime_type: f.mimeType, file_uri: f.uri } }))] }],
+      generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
+    }),
+  });
+  if (r.status === 429) throw new Error('Gemini free-tier limit reached for now. Try again in a minute.');
+  if (!r.ok) throw new Error(`Gemini answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  const text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
+  return JSON.parse(text);
+}
+
+function fakeInspection(files: string[]): unknown {
+  return {
+    photos: files.map((f, i) => (/label/i.test(f)
+      ? { index: i + 1, shows: 'label', defect: 'none', where: '', size: 'not measurable from photo', count: null, partNo: '7741-B', lotNo: 'L2612', qty: 600, supplier: null, observation: 'A box label with part, lot and quantity.', confidence: 'high' }
+      : { index: i + 1, shows: 'part', defect: 'crack', where: 'bend radius next to the mounting hole', size: 'not measurable from photo', count: 2, partNo: null, lotNo: null, qty: null, supplier: null, observation: 'Two brackets with a visible crack at the bend.', confidence: 'medium' })),
+    defect: 'crack', summary: 'The photos show cracked brackets at the bend radius next to the mounting hole.', matchesComplaint: 'yes', matchReason: 'The customer reports cracks at the bend radius.',
+  };
+}
+
+// ---------------- the work ----------------
+
+async function runInspection(env: Env, c: Caller, t: TaskRec, emit: Emitter, correction?: string): Promise<void> {
+  const issue = t.issue!;
+  await emit.status(t, 'TASK_STATE_WORKING', `Looking for photos on **${issue.key}**…`);
+  const photos = await photosOf(c, issue.id);
+  if (!photos.length) {
+    await emit.status(t, 'TASK_STATE_COMPLETED', `**${issue.key}** has no photos attached (JPEG, PNG or WebP). Ask the customer for a photo of the box label and a close-up of a defective part, then assign me again.`);
+    return;
+  }
+  await emit.status(t, 'TASK_STATE_WORKING', `Found ${photos.length} photo${photos.length > 1 ? 's' : ''}: ${photos.map((p) => p.filename).join(', ')}. Sending them to Gemini…`);
+  const names = photos.map((p) => p.filename);
+  let raw: unknown;
+  if (env.FAKE_GEMINI === 'true') raw = fakeInspection(names);
+  else {
+    const files = [];
+    for (const p of photos) files.push(await upload(env, c, p));
+    await emit.status(t, 'TASK_STATE_WORKING', 'Inspecting the photos…');
+    raw = await inspect(env, files, inspectionPrompt(issue, names, correction));
+  }
+  const f = toFindings(raw, issue, names, env.FAKE_GEMINI === 'true' ? 'test model' : env.GEMINI_MODEL || 'gemini-2.5-flash');
+  t.findings = f;
+  await emit.artifact(t, 'Photo findings', findingsMarkdown(f));
+  await emit.status(t, 'TASK_STATE_INPUT_REQUIRED', `Here is what I see in the photos on **${issue.key}**. Shall I post it to the ticket as an internal note? Reply **yes** to post, **no** to discard, or tell me what to correct.`);
+}
+
+async function postFindings(env: Env, c: Caller, t: TaskRec, emit: Emitter, approver: string): Promise<void> {
+  const f = t.findings!;
+  const issue = t.issue!;
+  await emit.status(t, 'TASK_STATE_WORKING', `Posting the findings to **${issue.key}**…`);
+  const note = await jira(c, `/rest/servicedeskapi/request/${encodeURIComponent(issue.key)}/comment`, { method: 'POST', body: JSON.stringify({ body: findingsNote(f, approver), public: false }) });
+  if (!note.ok) throw new Error(`Jira answered ${note.status} when posting the internal note.`);
+  const prop = await jira(c, `/rest/api/3/issue/${encodeURIComponent(issue.id)}/properties/nexura.photoFindings`, { method: 'PUT', body: JSON.stringify({ ...f, approvedBy: approver, approvedAt: now() }) });
+  const extra = prop.ok ? ' Nexura will show them in its panel.' : '';
+  await emit.status(t, 'TASK_STATE_COMPLETED', `Posted the photo findings to **${issue.key}** as an internal note.${extra}`);
+}
+
+/** The person replying in the chat: the user token belongs to them. */
+async function displayName(c: Caller): Promise<string> {
+  try {
+    const r = await jira(c, '/rest/api/3/myself');
+    return r.ok ? (((await r.json()) as { displayName?: string }).displayName ?? 'the quality engineer') : 'the quality engineer';
+  } catch { return 'the quality engineer'; }
+}
+
+interface IncomingMessage { contextId?: string; parts?: { text?: string; data?: Record<string, unknown> }[] }
+
+/** SendMessage / SendStreamingMessage: a new job, a reply to a paused task, or a plain chat message. */
+async function onMessage(env: Env, c: Caller, rpcId: unknown, msg: IncomingMessage, emit: Emitter): Promise<unknown | null> {
+  const text = (msg.parts ?? []).map((p) => p.text ?? '').join('\n').trim();
+  const data = (msg.parts ?? []).find((p) => p.data)?.data as { userAccountId?: string; issue?: { id?: string; fields?: { key?: string; summary?: string; description?: string } } } | undefined;
+
+  // A reply in an existing conversation.
+  if (msg.contextId && !data?.issue) {
+    const id = await env.TASKS.get(`ctx:${c.installationId}:${msg.contextId}`);
+    const t = id ? await loadTask(env, id) : null;
+    if (t && t.state === 'TASK_STATE_INPUT_REQUIRED' && t.findings) {
+      if (isApproval(text)) await postFindings(env, c, t, emit, await displayName(c));
+      else if (isRefusal(text)) await emit.status(t, 'TASK_STATE_COMPLETED', 'Understood. Nothing was posted to the ticket.');
+      else await runInspection(env, c, t, emit, text);
+      return null;
+    }
+  }
+
+  // A new job from Jira (assignment, workflow column, @mention, manual trigger, automation).
+  if (data?.issue?.id && data.issue.fields?.key) {
+    const t: TaskRec = {
+      id: uuid(), contextId: msg.contextId ?? uuid(), installationId: c.installationId, state: 'TASK_STATE_WORKING', text: '', at: now(), artifacts: [],
+      issue: { id: String(data.issue.id), key: data.issue.fields.key, summary: data.issue.fields.summary ?? '', description: data.issue.fields.description ?? '' },
+    };
+    try { await runInspection(env, c, t, emit); } catch (e) { await emit.status(t, 'TASK_STATE_FAILED', `I could not finish the photo inspection: ${e instanceof Error ? e.message : String(e)}`); }
+    return null;
+  }
+
+  // Plain chat with no work item: explain, as a single message.
+  return rpcResult(rpcId, { message: { role: 'ROLE_AGENT', messageId: uuid(), ...(msg.contextId ? { contextId: msg.contextId } : {}), parts: [{ text: 'I inspect the photos on a customer quality complaint. Assign a complaint to me (or move it to the Photo inspection column) and I will read the label and describe the defect, then ask you before I post anything.' }] } });
+}
+
+// ---------------- HTTP ----------------
+
+async function verify(req: Request, env: Env): Promise<Caller | null> {
+  const token = req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
+  if (!token) return null;
+  try {
+    const { payload } = await jwtVerify(token, JWKS, { issuer: 'forge/invocation-token', audience: env.APP_ARI });
+    const app = (payload as JWTPayload & { app?: { id?: string; installationId?: string; apiBaseUrl?: string } }).app;
+    if (!app?.apiBaseUrl || !app.installationId || (app.id && app.id !== env.APP_ARI)) return null;
+    return { installationId: app.installationId, apiBaseUrl: app.apiBaseUrl, userToken: req.headers.get('x-forge-oauth-user') };
+  } catch (e) {
+    console.warn(`FIT rejected: ${e instanceof Error ? e.message : String(e)}`);
+    return null;
+  }
+}
+
+function sse(ctx: ExecutionContext, work: (write: (obj: unknown) => Promise<void>) => Promise<void>): Response {
+  const { readable, writable } = new TransformStream();
+  const w = writable.getWriter();
+  const enc = new TextEncoder();
+  const write = (obj: unknown) => w.write(enc.encode(`data: ${JSON.stringify(obj)}\n\n`));
+  ctx.waitUntil(work(write).catch((e) => console.error(String(e))).finally(() => w.close()));
+  return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } });
+}
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(req.url);
+    if (url.pathname === '/healthz') return new Response(null, { status: 204 });
+    if (url.pathname !== '/a2a/json-rpc' || req.method !== 'POST') return new Response('Not found', { status: 404 });
+    const caller = await verify(req, env);
+    if (!caller) return new Response('Unauthorized', { status: 401 });
+
+    let body: { id?: unknown; method?: string; params?: { id?: string; message?: IncomingMessage } };
+    try { body = await req.json(); } catch { return json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }, 400); }
+    const { id: rpcId, method, params } = body;
+    console.log(`${method} from installation ${caller.installationId.slice(-8)}`);
+
+    switch (method) {
+      case 'SendStreamingMessage':
+        return sse(ctx, async (write) => {
+          const reply = await onMessage(env, caller, rpcId, params?.message ?? {}, new Emitter(env, rpcId, write));
+          if (reply) await write(reply);
+        });
+      case 'SendMessage': {
+        // Polling: answer with the task as soon as it exists; the rest is saved for GetTask.
+        let resolveFirst: (v: unknown) => void = () => {};
+        const first = new Promise((r) => (resolveFirst = r));
+        const emit = new Emitter(env, rpcId, async (obj) => { resolveFirst(obj); });
+        const done = onMessage(env, caller, rpcId, params?.message ?? {}, emit).then((reply) => { if (reply) resolveFirst(reply); });
+        ctx.waitUntil(done);
+        const firstObj = (await Promise.race([first, done.then(() => first)])) as { result?: { task?: unknown; statusUpdate?: { taskId: string } } };
+        if (firstObj?.result?.statusUpdate) { const t = await loadTask(env, firstObj.result.statusUpdate.taskId); return json(rpcResult(rpcId, { task: t ? taskJson(t) : null })); }
+        return json(firstObj);
+      }
+      case 'GetTask': {
+        const t = params?.id ? await loadTask(env, params.id) : null;
+        if (!t || t.installationId !== caller.installationId) return json(rpcError(rpcId, -32001, 'Task not found', 'TASK_NOT_FOUND'));
+        return json(rpcResult(rpcId, taskJson(t)));
+      }
+      case 'CancelTask': {
+        const t = params?.id ? await loadTask(env, params.id) : null;
+        if (!t || t.installationId !== caller.installationId) return json(rpcError(rpcId, -32001, 'Task not found', 'TASK_NOT_FOUND'));
+        if (TERMINAL.includes(t.state)) return json(rpcError(rpcId, -32002, 'Task cannot be canceled', 'TASK_NOT_CANCELABLE'));
+        t.state = 'TASK_STATE_CANCELED'; t.text = 'Canceled. Nothing was posted to the ticket.'; t.at = now();
+        await saveTask(env, t);
+        return json(rpcResult(rpcId, taskJson(t)));
+      }
+      case 'SubscribeToTask': {
+        const t = params?.id ? await loadTask(env, params.id) : null;
+        if (!t || t.installationId !== caller.installationId) return json(rpcError(rpcId, -32001, 'Task not found', 'TASK_NOT_FOUND'));
+        if (TERMINAL.includes(t.state)) return json(rpcError(rpcId, -32004, 'Task is already finished', 'UNSUPPORTED_OPERATION'));
+        return sse(ctx, async (write) => { await write(rpcResult(rpcId, { task: taskJson(t) })); });
+      }
+      default:
+        return json({ jsonrpc: '2.0', id: rpcId, error: { code: -32601, message: 'Method not found' } });
+    }
+  },
+};

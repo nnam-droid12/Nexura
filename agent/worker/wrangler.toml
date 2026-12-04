@@ -1,0 +1,15 @@
+name = "nexura-photo-inspector"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+APP_ARI = "ari:cloud:ecosystem::app/83def08f-536e-4532-a3e2-0b3ea1afb1d3"
+GEMINI_MODEL = "gemini-2.5-flash"
+
+[[kv_namespaces]]
+binding = "TASKS"
+id = "ffca9d707a164f60b9eb0f5e011bedf1"
+
+[observability]
+enabled = true
