@@ -26,6 +26,31 @@ async function assetsFieldOn(issueKey: string, who: Who): Promise<{ id: string; 
   return hits.find((f) => /lot/i.test(f.name)) ?? hits[0] ?? null;
 }
 
+async function assetsFieldByName(who: Who): Promise<{ id: string; name: string } | null> {
+  const r = await req(who).requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
+  if (r.status !== 200) return null;
+  const f = ((await r.json()) as { id: string; name: string; schema?: { custom?: string } }[]).find((x) => x.name === FIELD_NAME && x.schema?.custom === CMDB_FIELD_TYPE);
+  return f ? { id: f.id, name: f.name } : null;
+}
+
+/** Every screen a project's work items use (create, edit, view), found through its screen schemes. */
+async function projectScreens(projectKey: string): Promise<{ id: number; name: string }[]> {
+  const get = async <T,>(r: ReturnType<typeof route>) => { const x = await api.asUser().requestJira(r, { headers: { Accept: 'application/json' } }); return x.status === 200 ? ((await x.json()) as T) : null; };
+  const proj = await get<{ id: string }>(route`/rest/api/3/project/${projectKey}`);
+  if (!proj) return [];
+  const itss = await get<{ values?: { issueTypeScreenScheme: { id: string } }[] }>(route`/rest/api/3/issuetypescreenscheme/project?projectId=${proj.id}`);
+  const itssId = itss?.values?.[0]?.issueTypeScreenScheme.id;
+  if (!itssId) return [];
+  const map = await get<{ values?: { screenSchemeId: string }[] }>(route`/rest/api/3/issuetypescreenscheme/mapping?issueTypeScreenSchemeId=${itssId}&maxResults=100`);
+  const ssIds = [...new Set((map?.values ?? []).map((v) => v.screenSchemeId))];
+  const ids = new Set<number>();
+  for (const ss of ssIds) {
+    const sch = await get<{ values?: { screens?: Record<string, number> }[] }>(route`/rest/api/3/screenscheme?id=${ss}`);
+    for (const v of sch?.values ?? []) for (const id of Object.values(v.screens ?? {})) ids.add(Number(id));
+  }
+  return [...ids].map((id) => ({ id, name: `screen ${id}` }));
+}
+
 async function lotObjects(who: Who, lotNos: string[]): Promise<{ ws: string; objs: { id: string; label: string }[] } | { error: string }> {
   const w = await assetsWorkspaceId(who);
   if (!w.workspaceId) return { error: `Assets is not available (${w.status}).` };
@@ -42,8 +67,8 @@ async function lotObjects(who: Who, lotNos: string[]): Promise<{ ws: string; obj
 /** Fill the complaint's Assets field with its suspect lots. Quietly does nothing when there is no field. */
 export async function linkLotsToComplaint(issueKey: string, lotNos: string[], who: Who = 'app'): Promise<{ linked: string[]; field?: string; reason?: string }> {
   if (!lotNos.length) return { linked: [], reason: 'no lots' };
-  const field = await assetsFieldOn(issueKey, who);
-  if (!field) return { linked: [], reason: `no Assets objects field on ${issueKey}'s screen` };
+  const field = (await assetsFieldOn(issueKey, who)) ?? (await assetsFieldByName(who));
+  if (!field) return { linked: [], reason: `there is no "${FIELD_NAME}" Assets field yet: press "Create the Assets field" first` };
   const found = await lotObjects(who, lotNos);
   if ('error' in found) return { linked: [], field: field.name, reason: found.error };
   if (!found.objs.length) return { linked: [], field: field.name, reason: 'the lots are not in Assets yet' };
@@ -73,14 +98,12 @@ export async function createAssetsField(projects: string[]): Promise<{ fieldId: 
   }
   const screens: string[] = [];
   for (const p of projects) {
-    const s = await api.asUser().requestJira(route`/rest/api/3/screens?queryString=${p}&maxResults=50`, { headers: { Accept: 'application/json' } });
-    if (s.status !== 200) continue;
-    for (const sc of ((await s.json()) as { values?: { id: number; name: string }[] }).values ?? []) {
+    for (const sc of await projectScreens(p)) {
       const tabs = await api.asUser().requestJira(route`/rest/api/3/screens/${sc.id}/tabs`, { headers: { Accept: 'application/json' } });
       const tab = tabs.status === 200 ? ((await tabs.json()) as { id: number }[])[0] : undefined;
       if (!tab) continue;
       const add = await api.asUser().requestJira(route`/rest/api/3/screens/${sc.id}/tabs/${tab.id}/fields`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ fieldId: field.id }) });
-      if (add.status < 300 || add.status === 400) screens.push(sc.name);
+      if (add.status < 300 || add.status === 400) screens.push(`${p} ${sc.name}`);
     }
   }
   return {
