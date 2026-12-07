@@ -19,6 +19,8 @@ export interface QualitySettings {
   windowHours: number;
   /** Ordinary Jira space where photo inspections are handed to the Photo Inspector agent; empty = off. */
   inspectionSpace: string;
+  /** Confluence space key for the living 8D reports; empty = off. */
+  confluenceSpace: string;
   /** Our company name, used to sign drafts to customers. */
   supplierName: string;
   /** Line-stop countdown: hours for a sort crew to reach a customer plant. */
@@ -47,6 +49,7 @@ export const DEFAULT_QUALITY: QualitySettings = {
   windowHours: 48,
   inspectionSpace: '',
   supplierName: '',
+  confluenceSpace: '',
   sortCrewHours: 4,
   sortRatePerHour: 300,
   transitHours: 6,
@@ -87,6 +90,7 @@ export function validateQuality(q: QualitySettings): QualitySettings {
     holidays: [...new Set((q.holidays ?? []).map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort(),
     inspectionSpace: String(q.inspectionSpace ?? '').trim().toUpperCase(),
     supplierName: String(q.supplierName ?? '').trim().slice(0, 120),
+    confluenceSpace: String(q.confluenceSpace ?? '').trim().toUpperCase(),
     sortCrewHours: clamp(q.sortCrewHours, 0, 240, DEFAULT_QUALITY.sortCrewHours),
     sortRatePerHour: clamp(q.sortRatePerHour, 1, 100000, DEFAULT_QUALITY.sortRatePerHour),
     transitHours: clamp(q.transitHours, 0, 24 * 60, DEFAULT_QUALITY.transitHours),

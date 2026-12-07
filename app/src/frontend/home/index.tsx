@@ -4,7 +4,7 @@ import { view } from '@forge/bridge';
 import { call } from '../shared/ui';
 import { Escapes, QualityDemoCard } from './quality';
 
-interface Quality { projects: string[]; actionsProject: string; taskType: string; createTasks: boolean; timeZone: string; holidays: string[]; windowHours: number; inspectionSpace: string; supplierName: string; sortCrewHours: number; sortRatePerHour: number; transitHours: number; productionHours: number; currency: string; sortCostPerHour: number; premiumFreight: number }
+interface Quality { projects: string[]; actionsProject: string; taskType: string; createTasks: boolean; timeZone: string; holidays: string[]; windowHours: number; inspectionSpace: string; supplierName: string; confluenceSpace: string; sortCrewHours: number; sortRatePerHour: number; transitHours: number; productionHours: number; currency: string; sortCostPerHour: number; premiumFreight: number }
 const val = (e: { target: { value?: unknown } }) => String(e.target.value ?? '');
 const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
 
@@ -41,6 +41,7 @@ function SettingsTab() {
           <Box><Label labelFor="tz">Plant timezone</Label><Textfield id="tz" value={q.timeZone} onChange={(e) => setQ({ ...q, timeZone: val(e) })} /></Box>
           <Box><Label labelFor="hol">Plant holidays (YYYY-MM-DD, comma separated)</Label><Textfield id="hol" value={holidays} onChange={(e) => setHolidays(val(e))} /></Box>
           <Box><Label labelFor="win">Suspect window: hours before and after a reported lot</Label><Textfield id="win" type="number" value={String(q.windowHours)} onChange={(e) => setQ({ ...q, windowHours: Number(val(e)) })} /></Box>
+          <Box><Label labelFor="conf">Confluence space key for the living 8D reports (empty = off)</Label><Textfield id="conf" value={q.confluenceSpace ?? ''} onChange={(e) => setQ({ ...q, confluenceSpace: val(e) })} /></Box>
           <Box><Label labelFor="supplier">Our company name (signs the replies Nexura drafts to customers)</Label><Textfield id="supplier" value={q.supplierName} onChange={(e) => setQ({ ...q, supplierName: val(e) })} /></Box>
           <Box><Label labelFor="crew">Line-stop countdown: hours for a sort crew to reach a customer plant</Label><Textfield id="crew" type="number" value={String(q.sortCrewHours)} onChange={(e) => setQ({ ...q, sortCrewHours: Number(val(e)) })} /></Box>
           <Box><Label labelFor="rate">Parts one sort crew checks per hour</Label><Textfield id="rate" type="number" value={String(q.sortRatePerHour)} onChange={(e) => setQ({ ...q, sortRatePerHour: Number(val(e)) })} /></Box>

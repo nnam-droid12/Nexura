@@ -230,6 +230,8 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     } catch (e) { console.warn(`[nexura] ${issueKey}: Assets link failed: ${e instanceof Error ? e.message : String(e)}`); }
   }
 
+  if (!opts.demo) await (await import('./report')).refreshReport(issueKey);
+
   if (analysis.escape && !record.alerts.some((a) => a.startsWith('status:'))) {
     const moved = await moveOnOpen(issueKey, analysis.parsed.safety);
     if (moved) { record.alerts.push(`status:${moved.toLowerCase()}`); await saveEscape(record, nextDue(analysis)); }

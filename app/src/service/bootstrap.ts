@@ -83,6 +83,18 @@ export async function runBootstrap(spec: string): Promise<void> {
     out[step] = st.quality.actionsProject;
     console.log(`[nexura] bootstrap containment task space: ${st.quality.actionsProject}`);
   }
+  if (steps.includes('spaces')) {
+    const { default: api, route } = await import('@forge/api');
+    const r = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?limit=50`, { headers: { Accept: 'application/json' } });
+    const j = r.status === 200 ? ((await r.json()) as { results?: { key: string; name: string; type: string }[] }).results ?? [] : [];
+    out.spaces = { status: r.status, spaces: j.map((x) => `${x.key}:${x.name}:${x.type}`) };
+  }
+  // `KCQ:confluence=QUAL` sets the space for the living 8D reports.
+  for (const step of steps.filter((x) => x.startsWith('confluence='))) {
+    const { saveSettings } = await import('../settings');
+    const st = await saveSettings({ quality: { confluenceSpace: step.slice('confluence='.length) } as never });
+    out[step] = st.quality.confluenceSpace;
+  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();

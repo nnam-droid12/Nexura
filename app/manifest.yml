@@ -1,5 +1,10 @@
 app:
   id: ari:cloud:ecosystem::app/ca4be5b9-3225-4f7e-8956-84e364a814dc
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   runtime:
     name: nodejs24.x
     memoryMB: 512
@@ -362,6 +367,12 @@ permissions:
     - read:jira-work
     - write:jira-work
     - manage:jira-configuration
+    - read:confluence-content.all
+    - write:confluence-content
+    - read:confluence-space.summary
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
     - read:jira-user
     - read:servicedesk-request
     - write:servicedesk-request
