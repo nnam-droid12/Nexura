@@ -81,6 +81,14 @@ modules:
       dynamicProperties:
         function: contextStatus
 
+  jiraServiceManagement:portalRequestDetail:
+    - key: nexura-portal-tracker
+      title: Containment progress
+      resource: portal
+      render: native
+      resolver:
+        function: resolver
+
   jira:globalPage:
     - key: nexura-home
       title: Nexura
@@ -340,6 +348,8 @@ resources:
     path: src/frontend/panel/index.tsx
   - key: home
     path: src/frontend/home/index.tsx
+  - key: portal
+    path: src/frontend/portal/index.tsx
   - key: graph
     path: static/graph
   - key: assets

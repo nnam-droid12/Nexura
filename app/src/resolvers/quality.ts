@@ -194,6 +194,13 @@ export function registerQuality(resolver: Resolver): void {
     await assertCanView(issueKey);
     return inspectPhotos(issueKey);
   });
+  resolver.define('portal.tracker', async ({ payload, context }: Req<{ requestKey?: string }>) => {
+    const key = payload.requestKey ?? (context.extension as { request?: { key?: string } } | undefined)?.request?.key;
+    if (!key) return { tracker: null };
+    const { customerCanSee, portalTracker } = await import('../service/portal');
+    if (!(await customerCanSee(key))) return { tracker: null };
+    return { tracker: await portalTracker(key) };
+  });
   resolver.define('crew.task', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
