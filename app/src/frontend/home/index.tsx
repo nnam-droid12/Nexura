@@ -52,6 +52,7 @@ function SettingsTab() {
           <Inline><Button appearance="primary" onClick={save}>Save settings</Button></Inline>
         </Stack>
       )}
+      <AssetsFieldCard />
       <Stack space="space.100">
         <Heading as="h4">Delete data</Heading>
         <Text>Deletes every escape, 8D and register record Nexura stores. To confirm, type DELETE ALL.</Text>
@@ -94,3 +95,32 @@ function App() {
 }
 
 ForgeReconciler.render(<React.StrictMode><App /></React.StrictMode>);
+
+/** Admin: create the "Suspect lots" Assets field, so complaints open Jira's object graph of their lots. */
+function AssetsFieldCard() {
+  const [busy, setBusy] = useState(false);
+  const [out, setOut] = useState<{ ok: boolean; text: string; next?: string } | null>(null);
+  const [key, setKey] = useState('');
+  const run = async (fn: () => Promise<{ ok: boolean; text: string; next?: string }>) => {
+    setBusy(true); setOut(null);
+    try { setOut(await fn()); } catch (e) { setOut({ ok: false, text: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); }
+  };
+  return (
+    <Stack space="space.100">
+      <Heading as="h4">Suspect lots as Assets objects</Heading>
+      <Text>Adds an Assets field "Suspect lots" to your complaint spaces. Nexura fills it with the suspect lots from the register, so each complaint opens Jira's object graph: coil, lots, shipments and customer plants.</Text>
+      <Inline space="space.100" alignBlock="center">
+        <Button isDisabled={busy} onClick={() => void run(async () => {
+          const r = await call<{ fieldId: string; created: boolean; screens: string[]; next: string }>('assets.field', {});
+          return { ok: true, text: `${r.created ? 'Created' : 'Found'} the field ${r.fieldId}. Added to ${r.screens.length ? r.screens.join(', ') : 'no screens (add it to your complaint screen)'}.`, next: r.next };
+        })}>Create the Assets field</Button>
+        <Textfield id="linkkey" value={key} onChange={(e) => setKey(val(e))} placeholder="KCQ-21" />
+        <Button isDisabled={busy || !key} onClick={() => void run(async () => {
+          const r = await call<{ linked: string[]; field?: string; reason?: string }>('assets.link', { issueKey: key.trim().toUpperCase() });
+          return r.linked.length ? { ok: true, text: `Linked ${r.linked.join(', ')} in "${r.field}" on ${key}.` } : { ok: false, text: `Not linked: ${r.reason}` };
+        })}>Link the lots now</Button>
+      </Inline>
+      {out && <SectionMessage appearance={out.ok ? 'success' : 'warning'}><Text>{out.text}</Text>{out.next && <Text>{out.next}</Text>}</SectionMessage>}
+    </Stack>
+  );
+}

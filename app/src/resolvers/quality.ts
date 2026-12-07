@@ -244,6 +244,18 @@ export function registerQuality(resolver: Resolver): void {
     await assertAdmin();
     return (await saveSettings({ quality: payload.quality as QualitySettings })).quality;
   });
+  resolver.define('assets.field', async () => {
+    await assertAdmin();
+    const { createAssetsField } = await import('../service/assets-link');
+    return createAssetsField((await getSettings()).quality.projects);
+  });
+  resolver.define('assets.link', async ({ payload }: Req<{ issueKey: string }>) => {
+    await assertAdmin();
+    const cur = await currentAnalysis(payload.issueKey);
+    if (!cur?.analysis.exposure) throw new Error(`${payload.issueKey} has no suspect lots.`);
+    const { linkLotsToComplaint } = await import('../service/assets-link');
+    return linkLotsToComplaint(payload.issueKey, cur.analysis.exposure.suspects.map((s) => s.lot.lotNo), 'user');
+  });
   resolver.define('admin.purge', async ({ payload }: Req<{ confirm: string }>) => {
     await assertAdmin();
     if (payload.confirm !== 'DELETE ALL') throw new Error('Type DELETE ALL to confirm.');

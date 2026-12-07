@@ -351,6 +351,7 @@ permissions:
   scopes:
     - read:jira-work
     - write:jira-work
+    - manage:jira-configuration
     - read:jira-user
     - read:servicedesk-request
     - write:servicedesk-request

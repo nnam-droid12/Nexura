@@ -221,6 +221,15 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     if (await postComment(issueKey, doc, true)) await kvs.set(said, now.toISOString());
   }
 
+  // Put the suspect lots on the complaint as Assets objects (when the "Suspect lots" field exists).
+  if (analysis.exposure && !opts.demo) {
+    try {
+      const { linkLotsToComplaint } = await import('./assets-link');
+      const r = await linkLotsToComplaint(issueKey, analysis.exposure.suspects.map((s) => s.lot.lotNo));
+      console.log(`[nexura] ${issueKey}: Assets lots ${r.linked.length ? `linked (${r.linked.join(', ')}) in ${r.field}` : `not linked: ${r.reason}`}`);
+    } catch (e) { console.warn(`[nexura] ${issueKey}: Assets link failed: ${e instanceof Error ? e.message : String(e)}`); }
+  }
+
   if (analysis.escape && !record.alerts.some((a) => a.startsWith('status:'))) {
     const moved = await moveOnOpen(issueKey, analysis.parsed.safety);
     if (moved) { record.alerts.push(`status:${moved.toLowerCase()}`); await saveEscape(record, nextDue(analysis)); }
