@@ -113,7 +113,7 @@ function AssetsFieldCard() {
       <Inline space="space.100" alignBlock="center">
         <Button isDisabled={busy} onClick={() => void run(async () => {
           const r = await call<{ fieldId: string; created: boolean; screens: string[]; next: string }>('assets.field', {});
-          return { ok: true, text: `${r.created ? 'Created' : 'Found'} the field ${r.fieldId}. Added to ${r.screens.length ? r.screens.join(', ') : 'no screens (add it to your complaint screen)'}.`, next: r.next };
+          return r.fieldId ? { ok: true, text: `${r.created ? 'Created' : 'Found'} the field ${r.fieldId}. Added to ${r.screens.length ? r.screens.join(', ') : 'no screens'}.`, next: r.next } : { ok: true, text: 'One more step in Jira:', next: r.next };
         })}>Create the Assets field</Button>
         <Textfield id="linkkey" value={key} onChange={(e) => setKey(val(e))} placeholder="KCQ-21" />
         <Button isDisabled={busy || !key} onClick={() => void run(async () => {

@@ -27,15 +27,23 @@ async function assetsFieldOn(issueKey: string, who: Who): Promise<{ id: string; 
 }
 
 async function assetsFieldByName(who: Who): Promise<{ id: string; name: string } | null> {
+  if (who === 'user') { const g = (await globalFieldsNamed(FIELD_NAME)).find((f) => f.custom === CMDB_FIELD_TYPE); if (g) return g; }
   const r = await req(who).requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
   if (r.status !== 200) return null;
-  const f = ((await r.json()) as { id: string; name: string; schema?: { custom?: string } }[]).find((x) => x.name === FIELD_NAME && x.schema?.custom === CMDB_FIELD_TYPE);
+  const named = ((await r.json()) as { id: string; name: string; schema?: { custom?: string } }[]).filter((x) => x.name.trim().toLowerCase() === FIELD_NAME.toLowerCase());
+  console.log(`[nexura] assets fields named ${FIELD_NAME}: ${JSON.stringify(named.map((x) => ({ id: x.id, custom: x.schema?.custom })))}`);
+  const f = named.find((x) => x.schema?.custom === CMDB_FIELD_TYPE) ?? named.find((x) => /cmdb|assets/i.test(x.schema?.custom ?? '')) ?? named[0];
   return f ? { id: f.id, name: f.name } : null;
 }
 
 /** Every screen a project's work items use (create, edit, view), found through its screen schemes. */
 async function projectScreens(projectKey: string): Promise<{ id: number; name: string }[]> {
-  const get = async <T,>(r: ReturnType<typeof route>) => { const x = await api.asUser().requestJira(r, { headers: { Accept: 'application/json' } }); return x.status === 200 ? ((await x.json()) as T) : null; };
+  const get = async <T,>(r: ReturnType<typeof route>) => {
+    const x = await api.asUser().requestJira(r, { headers: { Accept: 'application/json' } });
+    const text = await x.text();
+    console.log(`[nexura] screens ${projectKey} ${r.value} -> ${x.status} ${text.slice(0, 300)}`);
+    return x.status === 200 ? (JSON.parse(text) as T) : null;
+  };
   const proj = await get<{ id: string }>(route`/rest/api/3/project/${projectKey}`);
   if (!proj) return [];
   const itss = await get<{ values?: { issueTypeScreenScheme: { id: string } }[] }>(route`/rest/api/3/issuetypescreenscheme/project?projectId=${proj.id}`);
@@ -78,14 +86,44 @@ export async function linkLotsToComplaint(issueKey: string, lotNos: string[], wh
   return { linked: found.objs.map((o) => o.label), field: field.name };
 }
 
+/** Site-wide custom fields with this name (field/search sees fields the plain list hides). */
+async function globalFieldsNamed(name: string): Promise<{ id: string; name: string; custom?: string }[]> {
+  const r = await api.asUser().requestJira(route`/rest/api/3/field/search?type=custom&query=${name}&maxResults=50`, { headers: { Accept: 'application/json' } });
+  if (r.status !== 200) return [];
+  const j = (await r.json()) as { values?: { id: string; name: string; schema?: { custom?: string } }[] };
+  return (j.values ?? []).filter((f) => f.name.trim().toLowerCase() === name.toLowerCase()).map((f) => ({ id: f.id, name: f.name, custom: f.schema?.custom }));
+}
+
+const TEAM_MANAGED_STEPS = (p: string) =>
+  `${p} is a team-managed space, so its fields are set inside the space: open ${p} → Space settings → Work types → the type your complaints use (e.g. "Emailed request" / Task) → from the field list on the right drag "Assets" into the Context fields → name it "${FIELD_NAME}" → in its configuration choose the object schema "${SCHEMA.name}", set the filter to objectType = "Production Lot", allow multiple objects → Save changes. Then press "Link the lots now".`;
+
 /**
- * Admin, from Nexura settings: create the "Suspect lots" Assets field and put it on the screens of
- * the complaint spaces. The field's Assets scope (schema and object type) is then set once in Jira.
+ * Admin, from Nexura settings: make sure complaints have an Assets field for their suspect lots.
+ * Company-managed spaces: create the site field and add it to the space's screens.
+ * Team-managed spaces: fields live in the space, so give the steps, and remove any site-wide
+ * "Suspect lots" field Nexura created that the space cannot use.
  */
 export async function createAssetsField(projects: string[]): Promise<{ fieldId: string; created: boolean; screens: string[]; next: string }> {
-  const all = await api.asUser().requestJira(route`/rest/api/3/field`, { headers: { Accept: 'application/json' } });
-  const fields = all.status === 200 ? ((await all.json()) as { id: string; name: string; schema?: { custom?: string } }[]) : [];
-  let field = fields.find((f) => f.name === FIELD_NAME && f.schema?.custom === CMDB_FIELD_TYPE);
+  const styles: Record<string, string> = {};
+  for (const p of projects) {
+    const r = await api.asUser().requestJira(route`/rest/api/3/project/${p}`, { headers: { Accept: 'application/json' } });
+    styles[p] = r.status === 200 ? ((await r.json()) as { style?: string }).style ?? 'classic' : 'unknown';
+  }
+  const team = projects.filter((p) => styles[p] === 'next-gen');
+  const company = projects.filter((p) => styles[p] === 'classic');
+  const existing = await globalFieldsNamed(FIELD_NAME);
+  console.log(`[nexura] assets field: styles ${JSON.stringify(styles)}, site fields ${JSON.stringify(existing)}`);
+
+  if (!company.length) {
+    const removed: string[] = [];
+    for (const f of existing.filter((x) => x.custom === CMDB_FIELD_TYPE)) {
+      const d = await api.asUser().requestJira(route`/rest/api/3/field/${f.id}`, { method: 'DELETE' });
+      if (d.status < 300) removed.push(f.id);
+    }
+    return { fieldId: '', created: false, screens: [], next: `${removed.length ? `Removed ${removed.length} unused site field(s) (${removed.join(', ')}). ` : ''}${team.map(TEAM_MANAGED_STEPS).join(' ')}` };
+  }
+
+  let field: { id: string; name: string } | undefined = existing.find((f) => f.custom === CMDB_FIELD_TYPE) ?? existing[0];
   let created = false;
   if (!field) {
     const r = await api.asUser().requestJira(route`/rest/api/3/field`, {
@@ -97,7 +135,7 @@ export async function createAssetsField(projects: string[]): Promise<{ fieldId: 
     created = true;
   }
   const screens: string[] = [];
-  for (const p of projects) {
+  for (const p of company) {
     for (const sc of await projectScreens(p)) {
       const tabs = await api.asUser().requestJira(route`/rest/api/3/screens/${sc.id}/tabs`, { headers: { Accept: 'application/json' } });
       const tab = tabs.status === 200 ? ((await tabs.json()) as { id: number }[])[0] : undefined;
@@ -108,6 +146,6 @@ export async function createAssetsField(projects: string[]): Promise<{ fieldId: 
   }
   return {
     fieldId: field.id, created, screens,
-    next: `In Jira settings → Work items → Custom fields, open "${FIELD_NAME}" → Contexts and default value → Edit Assets object/s field configuration: choose the object schema "${SCHEMA.name}" and set the filter scope to objectType = "Production Lot". Save.`,
+    next: [`In Jira settings → Work items → Custom fields, open "${FIELD_NAME}" → Contexts and default value → Edit Assets object/s field configuration: choose the object schema "${SCHEMA.name}" and set the filter scope to objectType = "Production Lot". Save.`, ...team.map(TEAM_MANAGED_STEPS)].join(' '),
   };
 }
