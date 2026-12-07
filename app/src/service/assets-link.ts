@@ -59,7 +59,7 @@ async function projectScreens(projectKey: string): Promise<{ id: number; name: s
   return [...ids].map((id) => ({ id, name: `screen ${id}` }));
 }
 
-async function lotObjects(who: Who, lotNos: string[]): Promise<{ ws: string; objs: { id: string; label: string }[] } | { error: string }> {
+async function lotObjects(who: Who, lotNos: string[]): Promise<{ ws: string; objs: { id: string; label: string; url?: string }[] } | { error: string }> {
   const w = await assetsWorkspaceId(who);
   if (!w.workspaceId) return { error: `Assets is not available (${w.status}).` };
   const list = await assetsCall(who, w.workspaceId, 'objectschema/list');
@@ -68,7 +68,7 @@ async function lotObjects(who: Who, lotNos: string[]): Promise<{ ws: string; obj
   const labels = lotNos.map((l) => `"${l.replace(/"/g, '\\"')}"`).join(', ');
   const r = await assetsCall(who, w.workspaceId, `object/aql?maxResults=${Math.min(50, lotNos.length + 5)}`, { method: 'POST', body: { qlQuery: `objectSchemaId = ${schema.id} AND objectType = "Production Lot" AND Name IN (${labels})` } });
   if (r.status >= 300) return { error: `Assets search failed (${r.status}).` };
-  const objs = ((r.json as { values?: { id: string; label: string }[] })?.values ?? []).map((o) => ({ id: String(o.id), label: o.label }));
+  const objs = ((r.json as { values?: { id: string; label: string; _links?: { self?: string } }[] })?.values ?? []).map((o) => ({ id: String(o.id), label: o.label, url: o._links?.self }));
   return { ws: w.workspaceId, objs };
 }
 
@@ -148,4 +148,17 @@ export async function createAssetsField(projects: string[]): Promise<{ fieldId: 
     fieldId: field.id, created, screens,
     next: [`In Jira settings → Work items → Custom fields, open "${FIELD_NAME}" → Contexts and default value → Edit Assets object/s field configuration: choose the object schema "${SCHEMA.name}" and set the filter scope to objectType = "Production Lot". Save.`, ...team.map(TEAM_MANAGED_STEPS)].join(' '),
   };
+}
+
+/** Links to the suspect lots' own Assets pages (object details and graph). */
+export async function lotLinks(lotNos: string[]): Promise<{ lots: { lot: string; url: string }[]; reason?: string }> {
+  if (!lotNos.length) return { lots: [] };
+  for (const who of ['app', 'user'] as const) {
+    try {
+      const found = await lotObjects(who, lotNos);
+      if ('error' in found) { if (who === 'user') return { lots: [], reason: found.error }; continue; }
+      if (found.objs.length) return { lots: found.objs.filter((o) => o.url).map((o) => ({ lot: o.label, url: o.url! })) };
+    } catch (e) { if (who === 'user') return { lots: [], reason: e instanceof Error ? e.message : String(e) }; }
+  }
+  return { lots: [], reason: 'the lots are not in Assets yet' };
 }

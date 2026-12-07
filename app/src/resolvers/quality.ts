@@ -209,6 +209,15 @@ export function registerQuality(resolver: Resolver): void {
     const { publishReport } = await import('../service/report');
     return { ref: await publishReport(issueKey, 'user') };
   });
+  resolver.define('assets.lots', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    const cur = await currentAnalysis(issueKey);
+    const lots = cur?.analysis.exposure?.suspects.map((s) => s.lot.lotNo) ?? [];
+    const { lotLinks } = await import('../service/assets-link');
+    return lotLinks(lots);
+  });
   resolver.define('portal.tracker', async ({ payload, context }: Req<{ requestKey?: string }>) => {
     const key = payload.requestKey ?? (context.extension as { request?: { key?: string } } | undefined)?.request?.key;
     if (!key) return { tracker: null };

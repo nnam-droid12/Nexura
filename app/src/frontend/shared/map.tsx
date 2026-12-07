@@ -1,6 +1,6 @@
 /** Button that opens the escape map for a ticket. */
 import React, { useState } from 'react';
-import { Button, Frame, Inline, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Text } from '@forge/react';
+import { Button, Frame, Inline, Link, Modal, ModalBody, ModalFooter, ModalHeader, ModalTitle, ModalTransition, SectionMessage, Text } from '@forge/react';
 import { call } from './ui';
 
 export function MapButton({ issueKey }: { issueKey: string }) {
@@ -24,5 +24,18 @@ export function MapButton({ issueKey }: { issueKey: string }) {
         )}
       </ModalTransition>
     </>
+  );
+}
+
+/** The suspect lots as Jira Assets objects: each opens its Assets page with the object graph. */
+export function AssetsLots({ issueKey }: { issueKey: string }) {
+  const [lots, setLots] = useState<{ lot: string; url: string }[] | null>(null);
+  React.useEffect(() => { void call<{ lots: { lot: string; url: string }[] }>('assets.lots', { issueKey }).then((r) => setLots(r.lots)).catch(() => setLots([])); }, [issueKey]);
+  if (!lots?.length) return null;
+  return (
+    <Inline space="space.075" alignBlock="center" shouldWrap>
+      <Text>In Jira Assets:</Text>
+      {lots.map((l) => <Link key={l.lot} href={l.url} openNewTab>{l.lot}</Link>)}
+    </Inline>
   );
 }

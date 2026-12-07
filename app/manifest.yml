@@ -373,6 +373,7 @@ permissions:
     - read:page:confluence
     - write:page:confluence
     - read:space:confluence
+    - write:confluence-space
     - read:jira-user
     - read:servicedesk-request
     - write:servicedesk-request

@@ -17,7 +17,7 @@ import {
   xcss,
 } from '@forge/react';
 import type { escapeView } from '../../resolvers/quality';
-import { MapButton } from './map';
+import { AssetsLots, MapButton } from './map';
 import { GoalsAtRisk } from './goals';
 import { PhotoFindings } from './photos';
 
@@ -167,6 +167,7 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
         <Stack space="space.100">
           <Heading as="h4">Containment scope</Heading>
           {e.issueKey && <MapButton issueKey={e.issueKey} />}
+          {e.issueKey && <AssetsLots issueKey={e.issueKey} />}
           <Inline space="space.100" shouldWrap>
             <Tile label="Pieces at risk" value={e.exposure.totals.atRisk} danger />
             <Tile label="In our warehouse" value={e.exposure.totals.warehouse} />
