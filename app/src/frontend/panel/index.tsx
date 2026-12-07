@@ -3,6 +3,7 @@ import ForgeReconciler, { Button, EmptyState, Inline, SectionMessage, Spinner, S
 import { call, useLiveRefresh } from '../shared/ui';
 import { EscapeView, type EscapeViewModel } from '../shared/escape';
 import { EightDCard } from '../shared/eightd';
+import { CrewTaskView } from '../shared/crew';
 
 function App() {
   const context = useProductContext();
@@ -11,6 +12,7 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [isTask, setIsTask] = useState<boolean | undefined>(undefined);
 
   const load = useCallback(async () => {
     if (!issueKey) return;
@@ -40,10 +42,11 @@ function App() {
     <Stack space="space.200">
       {error && <SectionMessage appearance="error" title="Nexura could not load this ticket"><Text>{error}</Text></SectionMessage>}
       {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
-      <Inline><Button isDisabled={busy} onClick={reanalyse}>Re-analyse from the request</Button></Inline>
+      {!isTask && <Inline><Button isDisabled={busy} onClick={reanalyse}>Re-analyse from the request</Button></Inline>}
       {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} />}
       {escape && issueKey && <EightDCard issueKey={issueKey} />}
-      {escape === null && <EmptyState header="Not a quality escape" description="When a customer reports bad parts in a quality service project, Nexura traces the lots, starts the customer's clocks and creates the containment tasks here." />}
+      {escape === null && issueKey && <CrewTaskView issueKey={issueKey} onResolved={setIsTask} />}
+      {escape === null && isTask === false && <EmptyState header="Not a quality escape" description="When a customer reports bad parts in a quality service project, Nexura traces the lots, starts the customer's clocks and creates the containment tasks here." />}
     </Stack>
   );
 }

@@ -123,6 +123,9 @@ modules:
         - quality-stats
         - draft-8d-section
         - goals-at-risk
+        - draft-containment-step
+        - submit-containment-draft
+        - approve-containment-draft
   rovo:mcp:
     - key: nexura-mcp
       name: Nexura quality escapes
@@ -135,6 +138,7 @@ modules:
         - quality-stats
         - draft-8d-section
         - goals-at-risk
+        - draft-containment-step
 
   action:
     - key: escape-brief
@@ -245,6 +249,44 @@ modules:
           type: string
           required: false
           description: The complaint request key, e.g. KCQ-1. Defaults to the ticket in context.
+    - key: draft-containment-step
+      name: Draft a containment step
+      function: actDraftStep
+      actionVerb: GET
+      description: For a Nexura containment task (quarantine, hold a shipment, sort, customer reply, material hold, line check), the message that does the work - recipient, subject, text - built from the register, and what happens on approval.
+      inputs:
+        taskKey:
+          title: Containment task
+          type: string
+          required: false
+          description: The containment task key. Defaults to the work item in context (the one the agent is assigned to).
+    - key: submit-containment-draft
+      name: Submit a containment draft for approval
+      function: actSubmitStep
+      actionVerb: CREATE
+      description: Posts the reviewed draft on the containment task and moves it to approval. Nothing is sent to anyone. Rejected if the text has figures that are not in the register.
+      inputs:
+        taskKey:
+          title: Containment task
+          type: string
+          required: false
+          description: The containment task key. Defaults to the work item in context.
+        text:
+          title: Draft text
+          type: string
+          required: false
+          description: Optional. Your reworded draft body (keep every number exactly). Leave empty to submit Nexura's draft as it is.
+    - key: approve-containment-draft
+      name: Approve and send a containment draft
+      function: actApproveStep
+      actionVerb: UPDATE
+      description: Only when the user explicitly approves. Sends the approved draft (a customer reply is posted on the complaint as the user) or issues it on the task, then closes the task.
+      inputs:
+        taskKey:
+          title: Containment task
+          type: string
+          required: false
+          description: The containment task key. Defaults to the work item in context.
   function:
     - key: gate8d
       handler: index.gate8d
@@ -264,6 +306,12 @@ modules:
       handler: index.goalsAtRiskAction
     - key: actDraft8D
       handler: index.draft8DAction
+    - key: actDraftStep
+      handler: index.draftStepAction
+    - key: actSubmitStep
+      handler: index.submitStepAction
+    - key: actApproveStep
+      handler: index.approveStepAction
     - key: onIssueUpdated
       handler: index.onIssueUpdated
     - key: onLifecycle

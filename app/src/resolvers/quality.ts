@@ -11,6 +11,7 @@ import { gateFor, save8D } from '../service/eightd';
 import { kvs } from '@forge/kvs';
 import { buildGraph } from './graph';
 import { goalContext, rememberCloudId } from '../service/goals';
+import { approveDraft, crewTaskView, getDraft, submitDraft } from '../service/crew';
 import { getSettings, saveSettings, type QualitySettings } from '../settings';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string } } }
@@ -18,7 +19,9 @@ type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
 
 const n = (x: number) => x.toLocaleString('en-GB');
 
-export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWorld, taskStatus: Record<string, { status: string; done: boolean }> = {}) {
+export type TaskLive = { status: string; done: boolean; assignee?: string | null; agent?: boolean; draft?: 'pending' | 'sent' | null };
+
+export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWorld, taskStatus: Record<string, TaskLive> = {}) {
   const tz = w.calendar.timeZone;
   const e = a.escape ?? record.escape;
   const part = w.parts.find((p) => p.partNo === e.partNo);
@@ -66,7 +69,8 @@ export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWo
     sameLine: (a.recurrence?.sameLine ?? []).filter((r) => !(a.recurrence?.samePartDefect ?? []).includes(r)).map((r) => `${r.partNo} ${DEFECT_LABEL[r.defect].toLowerCase()}`),
     actions: a.actions.map((x) => {
       const t = record.tasks.find((k) => k.actionKey === x.key);
-      return { key: x.key, kind: x.kind, title: x.title, detail: x.detail, qty: x.qty ?? null, taskKey: t?.key ?? null, status: t ? taskStatus[t.key]?.status ?? null : null, done: t ? !!taskStatus[t.key]?.done : false };
+      const live = t ? taskStatus[t.key] : undefined;
+      return { key: x.key, kind: x.kind, title: x.title, detail: x.detail, qty: x.qty ?? null, taskKey: t?.key ?? null, status: live?.status ?? null, done: !!live?.done, assignee: live?.assignee ?? null, agent: !!live?.agent, draft: live?.draft ?? null };
     }),
     questions: a.questions,
     labels: a.labels.map((l) => ({ file: l.file, part: l.facts.partNo ?? null, lot: l.facts.lotNo ?? null, qty: l.facts.qty ?? null, supplier: l.facts.supplier ?? null })),
@@ -78,16 +82,21 @@ export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWo
   };
 }
 
-async function taskStatuses(keys: string[]): Promise<Record<string, { status: string; done: boolean }>> {
+export async function taskStatuses(keys: string[]): Promise<Record<string, TaskLive>> {
   if (!keys.length) return {};
   const jql = `key in (${keys.join(',')})`;
   const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ jql, fields: ['status'], maxResults: 100 }),
+    body: JSON.stringify({ jql, fields: ['status', 'assignee'], maxResults: 100 }),
   });
   if (res.status !== 200) return {};
-  const j = (await res.json()) as { issues?: { key: string; fields: { status?: { name?: string; statusCategory?: { key?: string } } } }[] };
-  return Object.fromEntries((j.issues ?? []).map((i) => [i.key, { status: i.fields.status?.name ?? '', done: i.fields.status?.statusCategory?.key === 'done' }]));
+  const j = (await res.json()) as { issues?: { key: string; fields: { status?: { name?: string; statusCategory?: { key?: string } }; assignee?: { displayName?: string; accountType?: string } | null } }[] };
+  const drafts = await Promise.all((j.issues ?? []).map((i) => getDraft(i.key)));
+  return Object.fromEntries((j.issues ?? []).map((i, n) => [i.key, {
+    status: i.fields.status?.name ?? '', done: i.fields.status?.statusCategory?.key === 'done',
+    assignee: i.fields.assignee?.displayName ?? null, agent: i.fields.assignee?.accountType === 'app',
+    draft: drafts[n]?.state ?? null,
+  }]));
 }
 
 async function assertCanView(issueKey: string): Promise<void> {
@@ -177,6 +186,27 @@ export function registerQuality(resolver: Resolver): void {
     if (!issueKey) throw new Error('No issue in context.');
     await assertCanView(issueKey);
     return inspectPhotos(issueKey);
+  });
+  resolver.define('crew.task', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    return { task: await crewTaskView(issueKey) };
+  });
+  resolver.define('crew.draft', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    const r = await submitDraft(issueKey, 'person');
+    if (!r.ok) throw new Error(r.error);
+    return { ok: true };
+  });
+  resolver.define('crew.approve', async ({ payload, context }: Req<{ issueKey?: string }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    const r = await approveDraft(issueKey, context.accountId);
+    if (!r.ok) throw new Error(r.error);
+    return { sent: r.sent };
   });
   resolver.define('escape.goals', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;

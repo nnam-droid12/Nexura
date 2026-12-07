@@ -9,6 +9,7 @@ import { kvs } from '@forge/kvs';
 import { DEMO_COMPLAINT, demoWorld } from '@nexura/core';
 import { countEntities, deleteEntitiesBySource, deleteEscapes, saveEscape, upsertEntities, type EscapeRecord } from '../db/quality';
 import { getSettings, saveSettings } from '../settings';
+import { DEMO_SUPPLIER } from '@nexura/core';
 import { publishPhase, type Phase, type PublishResult } from './assets-sync';
 import { ensureSchema } from './schema-guard';
 
@@ -36,7 +37,7 @@ export async function loadQualityDemo(args: { serviceProject: string }): Promise
   }
   const s = await getSettings();
   const project = args.serviceProject.toUpperCase();
-  await saveSettings({ ...s, quality: { ...s.quality, projects: [...new Set([...s.quality.projects, project])], timeZone: w.calendar.timeZone, holidays: w.calendar.holidays } });
+  await saveSettings({ ...s, quality: { ...s.quality, projects: [...new Set([...s.quality.projects, project])], timeZone: w.calendar.timeZone, holidays: w.calendar.holidays, supplierName: s.quality.supplierName || DEMO_SUPPLIER } });
 
   const state: QualityDemoState = { loadedAt: new Date().toISOString(), serviceProject: project, counts: await countEntities() };
   await kvs.set(KEY, state);

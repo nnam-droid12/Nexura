@@ -76,6 +76,13 @@ export async function runBootstrap(spec: string): Promise<void> {
     out[step] = st.quality.inspectionSpace;
     console.log(`[nexura] bootstrap photo inspection space: ${st.quality.inspectionSpace}`);
   }
+  // `KCQ:actions=CB` puts containment tasks in an ordinary space, where agents can be assigned.
+  for (const step of steps.filter((x) => x.startsWith('actions='))) {
+    const { saveSettings } = await import('../settings');
+    const st = await saveSettings({ quality: { actionsProject: step.slice('actions='.length) } as never });
+    out[step] = st.quality.actionsProject;
+    console.log(`[nexura] bootstrap containment task space: ${st.quality.actionsProject}`);
+  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();

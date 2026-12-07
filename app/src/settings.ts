@@ -19,6 +19,8 @@ export interface QualitySettings {
   windowHours: number;
   /** Ordinary Jira space where photo inspections are handed to the Photo Inspector agent; empty = off. */
   inspectionSpace: string;
+  /** Our company name, used to sign drafts to customers. */
+  supplierName: string;
   /** Line-stop countdown: hours for a sort crew to reach a customer plant. */
   sortCrewHours: number;
   /** Parts one sort crew checks per hour. */
@@ -38,6 +40,7 @@ export const DEFAULT_QUALITY: QualitySettings = {
   holidays: ['2026-12-25', '2026-12-28', '2027-01-01', '2027-03-26', '2027-03-29', '2027-05-03', '2027-05-31', '2027-08-30', '2027-12-27', '2027-12-28'],
   windowHours: 48,
   inspectionSpace: '',
+  supplierName: '',
   sortCrewHours: 4,
   sortRatePerHour: 300,
   transitHours: 6,
@@ -74,6 +77,7 @@ export function validateQuality(q: QualitySettings): QualitySettings {
     timeZone: q.timeZone,
     holidays: [...new Set((q.holidays ?? []).map(String).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort(),
     inspectionSpace: String(q.inspectionSpace ?? '').trim().toUpperCase(),
+    supplierName: String(q.supplierName ?? '').trim().slice(0, 120),
     sortCrewHours: clamp(q.sortCrewHours, 0, 240, DEFAULT_QUALITY.sortCrewHours),
     sortRatePerHour: clamp(q.sortRatePerHour, 1, 100000, DEFAULT_QUALITY.sortRatePerHour),
     transitHours: clamp(q.transitHours, 0, 24 * 60, DEFAULT_QUALITY.transitHours),

@@ -209,7 +209,7 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
 
       {e.actions.length > 0 && (
         <Stack space="space.075">
-          <Heading as="h4">Immediate actions{withTasks ? ` · ${doneTasks}/${withTasks} done` : ''}</Heading>
+          <Heading as="h4">Immediate actions{withTasks ? ` · ${doneTasks}/${withTasks} done` : ''}{e.actions.some((a) => a.agent) ? ` · ${e.actions.filter((a) => a.agent).length} with the agent` : ''}</Heading>
           {e.actions.map((a, i) => (
             <Inline key={a.key} space="space.100" alignBlock="start">
               <Text>{i + 1}.</Text>
@@ -217,6 +217,9 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
                 <Inline space="space.075" alignBlock="center" shouldWrap>
                   {a.taskKey && <Link href={href(a.taskKey)} openNewTab>{a.taskKey}</Link>}
                   {a.status && <Lozenge appearance={a.done ? 'success' : 'inprogress'}>{a.status}</Lozenge>}
+                  {a.draft === 'pending' && <Lozenge appearance="moved">Draft waiting for approval</Lozenge>}
+                  {a.draft === 'sent' && <Lozenge appearance="success">Approved and sent</Lozenge>}
+                  {a.assignee && <Lozenge appearance={a.agent ? 'new' : 'default'}>{a.agent ? `Agent: ${a.assignee}` : a.assignee}</Lozenge>}
                   <Strong>{a.title}</Strong>
                 </Inline>
                 <Text size="small">{a.detail}</Text>

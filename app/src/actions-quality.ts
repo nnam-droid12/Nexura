@@ -22,7 +22,9 @@ import {
   type QualityWorld,
 } from '@nexura/core';
 import { listEscapes, loadWorld } from './db/quality';
-import { escapeView } from './resolvers/quality';
+import { escapeView, taskStatuses } from './resolvers/quality';
+import { approveDraft, buildDraft, getDraft, submitDraft } from './service/crew';
+import { draftText } from '@nexura/core';
 import { currentAnalysis, worldConfig } from './service/escape';
 import { noteLinks } from './service/speak';
 import { ensureSchema } from './service/schema-guard';
@@ -34,18 +36,6 @@ const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : unde
 const num = (v: unknown) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 const n = (x: number) => x.toLocaleString('en-GB');
 const isJiraKey = (k: string) => /^[A-Z][A-Z0-9_]+-\d+$/.test(k);
-
-/** Live Jira status of tasks, as the invoking user sees them. */
-async function statuses(keys: string[]): Promise<Record<string, { status: string; done: boolean }>> {
-  if (!keys.length) return {};
-  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ jql: `key in (${keys.join(',')})`, fields: ['status'], maxResults: 100 }),
-  });
-  if (res.status !== 200) return {};
-  const j = (await res.json()) as { issues?: { key: string; fields: { status?: { name?: string; statusCategory?: { key?: string } } } }[] };
-  return Object.fromEntries((j.issues ?? []).map((i) => [i.key, { status: i.fields.status?.name ?? 'unknown', done: i.fields.status?.statusCategory?.key === 'done' }]));
-}
 
 async function site(): Promise<string> {
   return ((await kvs.get('nexura:site-url')) as string | undefined) ?? '';
@@ -81,7 +71,7 @@ export async function escapeBriefAction(payload: Payload) {
   if (!(await canSee([issueKey])).has(issueKey)) return { error: `You cannot see ${issueKey}, or it does not exist.` };
   const cur = await currentAnalysis(issueKey);
   if (!cur) return { error: `${issueKey} is not a tracked quality escape.` };
-  const live = await statuses(cur.record.tasks.map((t) => t.key));
+  const live = await taskStatuses(cur.record.tasks.map((t) => t.key));
   const v = escapeView(cur.record, cur.analysis, cur.world, live);
   const base = await site();
   return {
@@ -232,7 +222,7 @@ export async function draft8DAction(payload: Payload) {
   const v = escapeView(cur.record, cur.analysis, cur.world);
   if (section === 'D2') return { section: 'D2 Problem description (5W2H)', draft: v.d2, rules: 'Keep every number and lot exactly as given. You may improve wording only.' };
   if (section === 'D3') {
-    const live = await statuses(cur.record.tasks.map((t) => t.key));
+    const live = await taskStatuses(cur.record.tasks.map((t) => t.key));
     const sorts = sortSummary(cur.record.sorts);
     const lines = [
       `Containment scope: ${v.exposure ? `${n(v.exposure.totals.atRisk)} suspect pcs in ${v.exposure.suspects.length} lots (${v.exposure.suspects.map((s) => s.lotNo).join(', ')})` : 'not yet scoped'}.`,
@@ -269,4 +259,40 @@ export async function goalsAtRiskAction(payload: Payload) {
     source: g.fromTeamworkGraph ? 'Goals, related work and people: Atlassian Teamwork Graph, as you see it. Escape facts: Nexura register.' : 'The Teamwork Graph did not answer. Say that no goal information is available right now; do not guess.',
     rules: g.goals.length ? 'Only name the goals listed here. Explain the risk with the numbers given (pieces at risk, PPM after). Do not invent targets or dates.' : 'This complaint is not linked to any company goal in the Teamwork Graph. Say so, and suggest linking it to a goal in Jira.',
   };
+}
+
+/** draft-containment-step: the draft for a containment task, built from the register. */
+export async function draftStepAction(payload: Payload) {
+  const taskKey = str(payload.taskKey) ?? payload.context?.jira?.issueKey;
+  if (!taskKey) return { error: 'Which containment task? e.g. CB-12.' };
+  if (!(await canSee([taskKey])).has(taskKey)) return { error: `You cannot see ${taskKey}, or it does not exist.` };
+  const existing = await getDraft(taskKey);
+  if (existing?.state === 'sent') return { taskKey, status: `Already approved by ${existing.approvedBy} and sent. Nothing left to do.` };
+  const built = await buildDraft(taskKey);
+  if (!built) return { error: `${taskKey} is not a Nexura containment task. Containment tasks are created by Nexura for a quality complaint.` };
+  return {
+    taskKey, complaint: built.complaintKey, to: built.draft.to, channel: built.draft.channel, subject: built.draft.subject,
+    draft: draftText(built.draft), onApprove: built.draft.onApprove,
+    pendingDraft: existing?.state === 'pending' ? draftText(existing) : null,
+    rules: 'You may make the wording clearer or shorter, but keep every number, lot, shipment, date and time exactly as given. Then call submit-containment-draft. Nothing is sent until a person approves.',
+  };
+}
+
+/** submit-containment-draft: post the reviewed draft on the task for a person to approve. */
+export async function submitStepAction(payload: Payload) {
+  const taskKey = str(payload.taskKey) ?? payload.context?.jira?.issueKey;
+  if (!taskKey) return { error: 'Which containment task?' };
+  if (!(await canSee([taskKey])).has(taskKey)) return { error: `You cannot see ${taskKey}, or it does not exist.` };
+  const r = await submitDraft(taskKey, 'agent', str(payload.text));
+  if (!r.ok) return { error: r.error };
+  const base = await site();
+  return { taskKey, status: 'Draft posted on the task, waiting for a person to approve it. Nothing has been sent.', subject: r.draft.subject, onApprove: r.draft.onApprove, taskUrl: base ? `${base}/browse/${taskKey}` : undefined };
+}
+
+/** approve-containment-draft: a person approves; the reply is sent / the instruction issued and the task closed. */
+export async function approveStepAction(payload: Payload & { context?: { accountId?: string } }) {
+  const taskKey = str(payload.taskKey) ?? payload.context?.jira?.issueKey;
+  if (!taskKey) return { error: 'Which containment task?' };
+  const r = await approveDraft(taskKey, (payload.context as { accountId?: string } | undefined)?.accountId);
+  return r.ok ? { taskKey, status: r.sent } : { error: r.error };
 }
