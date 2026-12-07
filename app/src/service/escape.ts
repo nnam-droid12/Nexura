@@ -30,7 +30,7 @@ import { labelFactsFor } from '../adapters/labels';
 type Doc = ReturnType<typeof escapeBriefNote>;
 
 export function worldConfig(q: QualitySettings) {
-  return { calendar: { timeZone: q.timeZone, holidays: q.holidays }, policy: { windowHours: q.windowHours, includeMaterial: true } };
+  return { calendar: { timeZone: q.timeZone, holidays: q.holidays }, policy: { windowHours: q.windowHours, includeMaterial: true }, logistics: { sortCrewHours: q.sortCrewHours, sortRatePerHour: q.sortRatePerHour, transitHours: q.transitHours, productionHours: q.productionHours } };
 }
 
 interface IssueFacts {

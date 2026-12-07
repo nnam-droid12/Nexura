@@ -74,3 +74,10 @@
 - `service/goals.ts` combines them (as the user) with Nexura's register; used by the map (goal → "same goal" nodes, people in the footer), the panel ("Company goals at risk") and the new Rovo action / MCP tool `goals-at-risk`.
 - New scope `read:graph:user:atlassian` (major version 9.0.0, install upgraded on one-atlas-vvvj).
 - Email request type workflow in KCQ now has In progress ("Start work" from any status), so non-safety email complaints move to In progress.
+
+## 2026-12-07: Line-stop countdown
+
+- `packages/core/src/quality/linestop.ts`: reads the customer's stock cover ("one shift of good stock", "2 days of stock", "300 good brackets left") and usage ("1,200 per day") from the complaint, works out when their line runs out of good parts (working days only), and compares it with the ways good parts can get there: a clean shipment already on the way, a sort crew at the plant, clean stock from our warehouse, a fresh production run. States: safe, tight (< 4 h to spare), miss, stopped, unknown (asks the customer only when they hinted at a line stop or gave usage).
+- Settings: sort crew hours, sort rate, truck hours, production hours.
+- Shown first in the Nexura panel, in the brief note, and in the Rovo `escape-brief` (`lineStopCountdown`). Demo complaint now says "about one shift of good stock … uses 1,200 per day": result is "tight", sort crew with 2 h to spare, ASN-30430 too late.
+- Deployed 9.5.0 to development (Runs on Atlassian eligible). Tests: `packages/core/test/linestop.test.ts`.

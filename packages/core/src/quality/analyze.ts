@@ -8,6 +8,7 @@ import { parseComplaint, type ParsedComplaint } from './parse.js';
 import { recurrence, type Recurrence } from './recurrence.js';
 import { scorecardImpact, type ScorecardImpact } from './scorecard.js';
 import { DEFAULT_SUSPECT_POLICY, exposure, suspectLots, type Exposure, type SuspectPolicy } from './trace.js';
+import { lineStopPlan, parseLineSupply, type LineStopPlan, type Logistics } from './linestop.js';
 import { checkLabelAgainstText, type LabelCheck, type LabelFacts } from './label.js';
 import type { DefectCode, QCustomer, QEscape, QLot, QPart, QShipment, QStock, WorkCalendar } from './types.js';
 
@@ -20,6 +21,8 @@ export interface QualityWorld {
   escapes: QEscape[];
   calendar: WorkCalendar;
   policy?: SuspectPolicy;
+  /** Sort crew, truck and production times for the line-stop countdown. */
+  logistics?: Partial<Logistics>;
 }
 
 export interface EscapeAnalysis {
@@ -36,6 +39,8 @@ export interface EscapeAnalysis {
   /** What the label photos added or contradicted. */
   labels: { file: string; facts: LabelFacts }[];
   labelCheck: LabelCheck;
+  /** When the customer's line runs out of good parts, and whether good parts get there first. */
+  lineStop: LineStopPlan | null;
 }
 
 const QUESTION: Record<string, string> = {
@@ -83,7 +88,7 @@ export function analyzeEscape(args: {
   ];
 
   if (!partNo || !customer) {
-    return { parsed, escape: null, exposure: null, clocks: [], scorecard: null, recurrence: null, actions: [], questions, labels, labelCheck };
+    return { parsed, escape: null, exposure: null, clocks: [], scorecard: null, recurrence: null, actions: [], questions, labels, labelCheck, lineStop: null };
   }
 
   const reportedLots = lotNos.length ? lotNos : [];
@@ -110,5 +115,12 @@ export function analyzeEscape(args: {
   const actions = ex
     ? immediateActions({ exposure: ex, clocks, customers: w.customers, parts: w.parts, flags: parsed, recurrence: rec, reportingCustomerId: customer.id })
     : [];
-  return { parsed, escape, exposure: ex, clocks, scorecard, recurrence: rec, actions, questions, labels, labelCheck };
+  const supply = parseLineSupply(args.text);
+  const lineStop = lineStopPlan({
+    escape, customerName: customer.name, supply, lineStopReported: parsed.lineStop, exposure: ex,
+    lots: w.lots, shipments: w.shipments, stock: w.stock, calendar: w.calendar, logistics: w.logistics, now: args.now,
+  });
+  // Only ask about stock when the customer hinted at it (line stop, usage) but did not say how much.
+  if (lineStop.question && (parsed.lineStop || supply.usagePerHour !== undefined)) questions.push(lineStop.question);
+  return { parsed, escape, exposure: ex, clocks, scorecard, recurrence: rec, actions, questions, labels, labelCheck, lineStop };
 }

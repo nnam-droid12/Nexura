@@ -42,6 +42,41 @@ export function Tile({ label, value, danger }: { label: string; value: string | 
   );
 }
 
+const LINE_APPEARANCE: Record<string, 'error' | 'warning' | 'success' | 'information'> = { stopped: 'error', miss: 'error', tight: 'warning', safe: 'success', unknown: 'information' };
+const LINE_WORD: Record<string, string> = { stopped: 'Line stopped', miss: 'Line will stop', tight: 'Tight', safe: 'Covered', unknown: 'Needs stock figures' };
+
+/** When the customer's line runs out of good parts, and which supply gets there first. */
+export function LineStop({ l }: { l: NonNullable<EscapeViewModel['lineStop']> }) {
+  if (l.state === 'unknown') {
+    return (
+      <SectionMessage appearance="information" title="Line-stop countdown">
+        <Text>{l.headline} Ask: {l.question}</Text>
+        <Text size="small">Add the answer to the request and Nexura works out when their line runs out of good parts.</Text>
+      </SectionMessage>
+    );
+  }
+  return (
+    <SectionMessage appearance={LINE_APPEARANCE[l.state]} title={`Line-stop countdown: good parts run out ${l.runoutLabel} (${l.runoutIn})`}>
+      <Stack space="space.100">
+        <Inline space="space.075" alignBlock="center" shouldWrap>
+          <Lozenge appearance={l.state === 'safe' ? 'success' : l.state === 'tight' ? 'moved' : 'removed'} isBold>{LINE_WORD[l.state]}</Lozenge>
+          <Strong>{l.headline}</Strong>
+        </Inline>
+        <DynamicTable
+          head={{ cells: [{ key: 'how', content: 'How good parts get there' }, { key: 'when', content: 'Ready at the plant' }, { key: 'ok', content: 'In time?' }] }}
+          rows={l.options.map((o) => ({ key: o.key, cells: [
+            { key: 'how', content: <Stack space="space.025">{o.best ? <Strong>{o.label}</Strong> : <Text>{o.label}</Text>}<Text size="small">{o.detail}</Text></Stack> },
+            { key: 'when', content: o.ready },
+            { key: 'ok', content: <Lozenge appearance={o.inTime ? 'success' : 'removed'}>{o.inTime ? 'Yes' : 'Too late'}</Lozenge> },
+          ] }))}
+        />
+        {l.advice.map((x) => <Text key={x}>→ {x}</Text>)}
+        {l.basis && <Text size="small">{l.basis}</Text>}
+      </Stack>
+    </SectionMessage>
+  );
+}
+
 export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
   e: EscapeViewModel;
   site?: string | null;
@@ -71,6 +106,8 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
           {e.lots.length ? ` · lot ${e.lots.join(', ')}` : ''} · reported {e.reportedLabel}
         </Text>
       </Stack>
+
+      {e.lineStop && <LineStop l={e.lineStop} />}
 
       {e.labels.length > 0 && (
         <SectionMessage appearance={e.labelMismatches.length ? 'warning' : 'information'} title="Read from the label photos (barcodes)">

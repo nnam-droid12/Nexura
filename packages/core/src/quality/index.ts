@@ -12,3 +12,4 @@ export * from './analyze.js';
 export * from './notes.js';
 export * from './demo-world.js';
 export * from './label.js';
+export * from './linestop.js';

@@ -112,6 +112,7 @@ modules:
         - Has part 7741-B failed like this before?
         - How close is Halden Motor Works to a red scorecard?
         - Which company goals does KCQ-1 put at risk?
+        - Will Halden's line stop before good parts arrive?
       followUpPrompt: Suggest one short, concrete follow-up the user is likely to want next (for example tracing a lot, drafting the D3 containment summary, or checking another customer's scorecard).
       actions:
         - escape-brief

@@ -79,6 +79,13 @@ export function escapeBriefNote(a: EscapeAnalysis, world: QualityWorld, links: B
     blocks.push(p(strong('Containment scope'), t(': no lot number yet — ask the customer for the label (lot / batch) so Nexura can trace it.')));
   }
 
+  if (a.lineStop && a.lineStop.state !== 'unknown') {
+    const ls = a.lineStop;
+    blocks.push(p(strong('Line-stop countdown')));
+    blocks.push(p(strong(ls.headline), t(` Good parts run out ${fmtInstant(ls.runoutAt!, tz)}. ${ls.basis ?? ''}`)));
+    blocks.push(ul(...ls.options.map((o) => [strong(`${o.label}: ${fmtInstant(o.readyAt, tz)}`), t(` — ${o.detail}`)]), ...ls.advice.map((x) => [strong('→ '), t(x)])));
+  }
+
   if (a.clocks.length) {
     blocks.push(p(strong(`Customer clocks (${cust?.name ?? 'customer'} requirements)`)));
     blocks.push(ul(...a.clocks.map((c) => clockLine(c, tz))));

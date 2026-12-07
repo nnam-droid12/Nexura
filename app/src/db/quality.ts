@@ -115,7 +115,7 @@ export async function deleteEscapes(filter: { demo?: boolean; issueKeys?: string
 }
 
 /** Everything the core needs, from the register plus escape history. */
-export async function loadWorld(cfg: { calendar: WorkCalendar; policy?: SuspectPolicy }): Promise<QualityWorld> {
+export async function loadWorld(cfg: { calendar: WorkCalendar; policy?: SuspectPolicy; logistics?: QualityWorld['logistics'] }): Promise<QualityWorld> {
   const [parts, lots, shipments, stock, customers, escapes] = await Promise.all([
     listEntities<QPart>('part'),
     listEntities<QLot>('lot'),
@@ -124,7 +124,7 @@ export async function loadWorld(cfg: { calendar: WorkCalendar; policy?: SuspectP
     listEntities<QCustomer>('customer'),
     listEscapes(5000),
   ]);
-  return { parts, lots, shipments, stock, customers, escapes: escapes.map((r) => r.escape), calendar: cfg.calendar, policy: cfg.policy };
+  return { parts, lots, shipments, stock, customers, escapes: escapes.map((r) => r.escape), calendar: cfg.calendar, policy: cfg.policy, logistics: cfg.logistics };
 }
 
 /** Delete everything Nexura stores about quality escapes and the register. */

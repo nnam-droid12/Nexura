@@ -19,6 +19,7 @@ export const DEMO_COMPLAINT = {
     '',
     'This morning at Sunderland Assembly our operators found 40 cracked brackets on part HM-55102-A during seat installation. The label on the affected boxes shows lot L2611.',
     'The cracks are at the bend radius next to the mounting hole. Photos attached.',
+    'We have quarantined the boxes. That leaves us about one shift of good stock of this bracket, and our line uses 1,200 per day.',
     '',
     'This is a safety-related part. We need containment confirmed within 24 hours, otherwise we will move you to controlled shipping.',
     '',

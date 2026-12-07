@@ -95,6 +95,11 @@ export async function escapeBriefAction(payload: Payload) {
       suspectLots: v.exposure.suspects.map((s) => ({ lot: s.lotNo, part: s.partNo, pcs: s.qty, made: s.made, why: s.why })),
       shipmentsInTransit: v.exposure.inTransit, deliveredByPlant: v.exposure.byPlant, stock: v.exposure.warehouse,
     } : null,
+    lineStopCountdown: v.lineStop ? {
+      verdict: v.lineStop.headline, state: v.lineStop.state, goodPartsRunOut: v.lineStop.runoutLabel, runOutIn: v.lineStop.runoutIn,
+      waysToGetGoodPartsThere: v.lineStop.options.map((o) => ({ how: o.label, readyAtPlant: o.ready, inTime: o.inTime, detail: o.detail, fastest: o.best })),
+      advice: v.lineStop.advice, basis: v.lineStop.basis, askTheCustomer: v.lineStop.question,
+    } : null,
     scorecard: v.scorecard ? { window: `${v.scorecard.windowDays} days`, ppmBefore: v.scorecard.ppmBefore, bandBefore: v.scorecard.bandBefore, ppmAfter: v.scorecard.ppmAfter, bandAfter: v.scorecard.bandAfter, moreRejectsToNextBand: v.scorecard.rejectsToNextBand } : null,
     history: v.recurrence.map((r) => ({ ...(isJiraKey(r.id) ? { ticket: r.id } : { reference: `${r.id} (8D record from before Nexura; not a Jira ticket, do not link it)` }), reported: r.when, pcs: r.qty, eightDClosed: r.closed, verdict: r.closed ? 'came back after the 8D was closed: corrective action not effective' : '8D still open' })),
     actions: v.actions.map((a) => ({ action: a.title, task: a.taskKey, taskStatus: a.status ?? (a.taskKey ? 'unknown' : 'no task'), done: a.done, taskUrl: a.taskKey && base ? `${base}/browse/${a.taskKey}` : undefined })),
