@@ -9,6 +9,8 @@ import {
   DEFECT_LABEL,
   DEFAULT_SUSPECT_POLICY,
   band,
+  money,
+  pastEscapeCost,
   escapeClocks,
   exposure,
   fmtInstant,
@@ -85,6 +87,7 @@ export async function escapeBriefAction(payload: Payload) {
       suspectLots: v.exposure.suspects.map((s) => ({ lot: s.lotNo, part: s.partNo, pcs: s.qty, made: s.made, why: s.why })),
       shipmentsInTransit: v.exposure.inTransit, deliveredByPlant: v.exposure.byPlant, stock: v.exposure.warehouse,
     } : null,
+    costOfPoorQuality: v.cost ? { summary: v.cost.headline, soFar: v.cost.committed, atRisk: v.cost.atRisk, items: v.cost.lines.map((l) => ({ item: l.label, amount: l.amount, basis: l.basis, onlyIfThingsGoWrong: l.risk })), ratesNotSet: v.cost.missing } : null,
     lineStopCountdown: v.lineStop ? {
       verdict: v.lineStop.headline, state: v.lineStop.state, goodPartsRunOut: v.lineStop.runoutLabel, runOutIn: v.lineStop.runoutIn,
       waysToGetGoodPartsThere: v.lineStop.options.map((o) => ({ how: o.label, readyAtPlant: o.ready, inTime: o.inTime, detail: o.detail, fastest: o.best })),
@@ -195,11 +198,13 @@ export async function recurrenceAction(payload: Payload) {
 export async function qualityStatsAction(payload: Payload) {
   const w = await world();
   const by = (str(payload.groupBy) ?? 'defect').toLowerCase();
-  const rows: Record<string, { escapes: number; pcs: number }> = {};
+  const rows: Record<string, { escapes: number; pcs: number; cost: number }> = {};
+  const currency = (await getSettings()).quality.currency;
   const lineOf = (partNo: string) => w.parts.find((p) => p.partNo === partNo)?.line ?? 'unknown';
   for (const e of w.escapes) {
     const k = by === 'line' ? (e.line ?? lineOf(e.partNo)) : by === 'customer' ? (w.customers.find((c) => c.id === e.customerId)?.name ?? e.customerId) : by === 'month' ? e.reportedAt.slice(0, 7) : DEFECT_LABEL[e.defect];
-    rows[k] = rows[k] ?? { escapes: 0, pcs: 0 };
+    rows[k] = rows[k] ?? { escapes: 0, pcs: 0, cost: 0 };
+    rows[k]!.cost += pastEscapeCost(e, w.parts.find((p) => p.partNo === e.partNo), w.customers.find((c) => c.id === e.customerId));
     rows[k]!.escapes++;
     rows[k]!.pcs += e.defectQty ?? 0;
   }
@@ -208,7 +213,7 @@ export async function qualityStatsAction(payload: Payload) {
     return { customer: c.name, ppm: s.ppmAfter, band: band(s.ppmAfter, c.csr) };
   });
   const links = await noteLinks();
-  return { groupBy: by, rows: Object.entries(rows).map(([key, v]) => ({ key, ...v })).sort((a, b) => b.pcs - a.pcs), customerBands: bands, totalEscapes: w.escapes.length, chartPage: links.nexura ? `${links.nexura}/escapes` : undefined, note: 'Do not draw charts yourself; link to chartPage for charts.' };
+  return { groupBy: by, rows: Object.entries(rows).map(([key, v]) => ({ key, escapes: v.escapes, pcs: v.pcs, knownCost: money(v.cost, currency) , _c: v.cost })).sort((a, b) => b._c - a._c || b.pcs - a.pcs).map(({ _c, ...x }) => x), costNote: 'knownCost = rejected parts × part cost + customer complaint fees; sort, freight and line-stop charges are shown per escape in escape-brief.', customerBands: bands, totalEscapes: w.escapes.length, chartPage: links.nexura ? `${links.nexura}/escapes` : undefined, note: 'Do not draw charts yourself; link to chartPage for charts.' };
 }
 
 /** draft-8d-section: factual drafts of D2 / D3 for the engineer to review. Nothing is sent. */

@@ -29,6 +29,8 @@ export interface QPart {
   tool?: string;
   /** Part carries a safety / special characteristic. */
   safety?: boolean;
+  /** Our cost of one part, for the cost of poor quality. */
+  unitCost?: number;
 }
 
 export type LotStatus = 'released' | 'on_hold' | 'scrapped';
@@ -79,6 +81,10 @@ export interface Csr {
   ppmYellowMax: number;
   /** Rolling window for the PPM scorecard, days. */
   ppmWindowDays: number;
+  /** Administration fee the customer charges per complaint. */
+  complaintFee?: number;
+  /** What the customer charges per minute their line stops because of us. */
+  lineStopCostPerMinute?: number;
 }
 
 export interface QCustomer {

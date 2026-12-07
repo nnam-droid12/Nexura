@@ -29,6 +29,12 @@ export interface QualitySettings {
   transitHours: number;
   /** Hours to run a fresh batch of parts. */
   productionHours: number;
+  /** Currency symbol for costs. */
+  currency: string;
+  /** Sort labour per crew-hour. */
+  sortCostPerHour: number;
+  /** One premium (express) freight run. */
+  premiumFreight: number;
 }
 
 export const DEFAULT_QUALITY: QualitySettings = {
@@ -45,6 +51,9 @@ export const DEFAULT_QUALITY: QualitySettings = {
   sortRatePerHour: 300,
   transitHours: 6,
   productionHours: 16,
+  currency: '£',
+  sortCostPerHour: 45,
+  premiumFreight: 1800,
 };
 
 const clamp = (v: unknown, min: number, max: number, dflt: number) => {
@@ -82,6 +91,9 @@ export function validateQuality(q: QualitySettings): QualitySettings {
     sortRatePerHour: clamp(q.sortRatePerHour, 1, 100000, DEFAULT_QUALITY.sortRatePerHour),
     transitHours: clamp(q.transitHours, 0, 24 * 60, DEFAULT_QUALITY.transitHours),
     productionHours: clamp(q.productionHours, 0, 24 * 60, DEFAULT_QUALITY.productionHours),
+    currency: String(q.currency ?? '£').trim().slice(0, 4) || '£',
+    sortCostPerHour: clamp(q.sortCostPerHour, 0, 100000, DEFAULT_QUALITY.sortCostPerHour),
+    premiumFreight: clamp(q.premiumFreight, 0, 1000000, DEFAULT_QUALITY.premiumFreight),
     windowHours: Number.isFinite(hours) ? Math.min(Math.max(hours, 0), 24 * 30) : DEFAULT_QUALITY.windowHours,
   };
 }

@@ -109,6 +109,19 @@ export function EscapeView({ e, site, busy, onMilestone, onReanalyse }: {
 
       {e.lineStop && <LineStop l={e.lineStop} />}
 
+      {e.cost && (
+        <Stack space="space.075">
+          <Heading as="h4">Cost of poor quality</Heading>
+          <Inline space="space.100" shouldWrap>
+            <Tile label="Cost so far" value={e.cost.committed} danger />
+            {e.cost.atRisk && <Tile label="More at risk" value={e.cost.atRisk} />}
+          </Inline>
+          <Text><Strong>{e.cost.headline}</Strong></Text>
+          {e.cost.lines.map((l) => <Text key={l.key} size="small">{l.amount} {l.label}{l.risk ? ' (at risk)' : ''}: {l.basis}</Text>)}
+          {e.cost.missing.length > 0 && <Text size="small">Not counted, rate not set: {e.cost.missing.join(', ')}.</Text>}
+        </Stack>
+      )}
+
       {e.labels.length > 0 && (
         <SectionMessage appearance={e.labelMismatches.length ? 'warning' : 'information'} title="Read from the label photos (barcodes)">
           {e.labels.map((l) => <Text key={l.file}>{l.file}: {[l.part && `part ${l.part}`, l.lot && `lot ${l.lot}`, l.qty !== null && `${l.qty} pcs per box`, l.supplier && `supplier ${l.supplier}`].filter(Boolean).join(' · ')}</Text>)}

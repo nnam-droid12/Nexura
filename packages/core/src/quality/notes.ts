@@ -6,6 +6,7 @@ import { doc, em, link, ol, p, panel, strong, t, ul, type AdfInline } from '../a
 import type { EscapeAnalysis, QualityWorld } from './analyze.js';
 import { formatDuration, type ClockStatus } from './clocks.js';
 import { DEFECT_LABEL } from './defects.js';
+import { money } from './cost.js';
 import type { SuspectLot } from './trace.js';
 
 const n = (x: number) => x.toLocaleString('en-GB');
@@ -84,6 +85,11 @@ export function escapeBriefNote(a: EscapeAnalysis, world: QualityWorld, links: B
     blocks.push(p(strong('Line-stop countdown')));
     blocks.push(p(strong(ls.headline), t(` Good parts run out ${fmtInstant(ls.runoutAt!, tz)}. ${ls.basis ?? ''}`)));
     blocks.push(ul(...ls.options.map((o) => [strong(`${o.label}: ${fmtInstant(o.readyAt, tz)}`), t(` — ${o.detail}`)]), ...ls.advice.map((x) => [strong('→ '), t(x)])));
+  }
+
+  if (a.cost && (a.cost.committed || a.cost.atRisk)) {
+    blocks.push(p(strong('Cost of poor quality: '), t(a.cost.headline)));
+    blocks.push(ul(...a.cost.lines.map((l) => [strong(`${money(l.amount, a.cost!.currency)} ${l.label}`), t(` — ${l.basis}${l.kind === 'risk' ? ' (at risk)' : ''}`)])));
   }
 
   if (a.clocks.length) {

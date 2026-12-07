@@ -37,10 +37,10 @@ export function demoWorld(now: string | Date = new Date()): QualityWorld & { com
   const at = (days: number, hours = 0) => iso(t + days * D + hours * H);
 
   const parts: QPart[] = [
-    { partNo: '7741-B', name: 'Rear seat bracket RH', customerPartNos: { halden: 'HM-55102-A' }, line: 'Press Line 3', tool: 'PD-7741', safety: true },
-    { partNo: '7742-B', name: 'Rear seat bracket LH', customerPartNos: { halden: 'HM-55103-A' }, line: 'Press Line 3', tool: 'PD-7742', safety: true },
-    { partNo: '3108-A', name: 'Exhaust hanger', customerPartNos: { halden: 'HM-40877' }, line: 'Press Line 2', tool: 'PD-3108' },
-    { partNo: '5520-C', name: 'Battery tray support', customerPartNos: { arkvale: 'AT-8830-02' }, line: 'Press Line 1', tool: 'PD-5520' },
+    { partNo: '7741-B', name: 'Rear seat bracket RH', customerPartNos: { halden: 'HM-55102-A' }, line: 'Press Line 3', tool: 'PD-7741', safety: true, unitCost: 3.85 },
+    { partNo: '7742-B', name: 'Rear seat bracket LH', customerPartNos: { halden: 'HM-55103-A' }, line: 'Press Line 3', tool: 'PD-7742', safety: true, unitCost: 3.85 },
+    { partNo: '3108-A', name: 'Exhaust hanger', customerPartNos: { halden: 'HM-40877' }, line: 'Press Line 2', tool: 'PD-3108', unitCost: 1.6 },
+    { partNo: '5520-C', name: 'Battery tray support', customerPartNos: { arkvale: 'AT-8830-02' }, line: 'Press Line 1', tool: 'PD-5520', unitCost: 6.4 },
   ];
 
   const lots: QLot[] = [
@@ -83,12 +83,12 @@ export function demoWorld(now: string | Date = new Date()): QualityWorld & { com
     {
       id: 'halden', name: 'Halden Motor Works', aliases: ['Halden'], plants: ['Sunderland Assembly', 'Swindon Assembly'],
       emailDomains: ['haldenmotor.example'],
-      csr: { containmentHours: 24, interimWorkingDays: 10, finalDays: 60, ppmGreenMax: 50, ppmYellowMax: 150, ppmWindowDays: 90 },
+      csr: { containmentHours: 24, interimWorkingDays: 10, finalDays: 60, ppmGreenMax: 50, ppmYellowMax: 150, ppmWindowDays: 90, complaintFee: 750, lineStopCostPerMinute: 850 },
     },
     {
       id: 'arkvale', name: 'Arkvale Trucks', aliases: ['Arkvale'], plants: ['Telford Truck Plant'],
       emailDomains: ['arkvale.example'],
-      csr: { containmentHours: 48, interimWorkingDays: 15, finalDays: 90, ppmGreenMax: 100, ppmYellowMax: 250, ppmWindowDays: 180 },
+      csr: { containmentHours: 48, interimWorkingDays: 15, finalDays: 90, ppmGreenMax: 100, ppmYellowMax: 250, ppmWindowDays: 180, complaintFee: 400, lineStopCostPerMinute: 300 },
     },
   ];
 

@@ -1,7 +1,7 @@
 /** Quality-escape resolvers: the panel, the Escapes home tab, the demo world and Assets publishing. */
 import api, { route } from '@forge/api';
 import type Resolver from '@forge/resolver';
-import { DEFECT_LABEL, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
+import { DEFECT_LABEL, money, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
 import { listEscapes, loadWorld, purgeAll, type EscapeRecord } from '../db/quality';
 import { analyseComplaint, currentAnalysis, inspectPhotos, markMilestone, worldConfig } from '../service/escape';
 import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo, serviceProjects } from '../service/quality-demo';
@@ -63,6 +63,13 @@ export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWo
       options: a.lineStop.options.map((o) => ({ key: o.key, label: o.label, ready: fmtInstant(o.readyAt, tz), detail: o.detail, inTime: a.lineStop!.runoutAt ? Date.parse(o.readyAt) <= Date.parse(a.lineStop!.runoutAt) : null, best: o === a.lineStop!.best })),
       advice: a.lineStop.advice,
       question: a.lineStop.question ?? null,
+    } : null,
+    cost: a.cost && (a.cost.committed || a.cost.atRisk || a.cost.missing.length) ? {
+      headline: a.cost.headline,
+      committed: money(a.cost.committed, a.cost.currency),
+      atRisk: a.cost.atRisk ? money(a.cost.atRisk, a.cost.currency) : null,
+      lines: a.cost.lines.map((l) => ({ key: l.key, label: l.label, amount: money(l.amount, a.cost!.currency), basis: l.basis, risk: l.kind === 'risk' })),
+      missing: a.cost.missing,
     } : null,
     scorecard: a.scorecard && a.scorecard.shipped > 0 ? a.scorecard : null,
     recurrence: (a.recurrence?.samePartDefect ?? []).map((r) => ({ id: r.issueKey ?? r.id, when: fmtInstant(r.reportedAt, tz).split(',')[0], qty: r.defectQty ?? null, closed: r.closedAt ? fmtInstant(r.closedAt, tz).split(',')[0] : null })),
