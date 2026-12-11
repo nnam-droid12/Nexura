@@ -10,7 +10,6 @@ A carmaker emails: *"40 cracked brackets, lot L2611, about one shift of good sto
 - **Customer clocks and scorecard.** Containment, interim 8D and final 8D deadlines from each customer's requirements, plus the impact on the customer's PPM scorecard.
 - **Recurrence.** "Has this happened before?", including repeats after an 8D was closed.
 - **Agent crew.** Containment tasks you can assign to the **Nexura Quality Agent** (Rovo). It drafts each step; a person approves before anything reaches the customer.
-- **Living 8D report** in Confluence, rewritten on every change and linked from the complaint.
 - **Close gate.** A workflow validator that blocks closing until the 8D is complete.
 - **Portal tracker.** The customer sees their containment progress and when good parts arrive, and nothing else.
 
@@ -18,12 +17,11 @@ Every number comes from tested, deterministic code. The Rovo agent explains, dra
 
 ## Try it
 
-1. **[Install Nexura on your Jira site](https://developer.atlassian.com/console/install/ca4be5b9-3225-4f7e-8956-84e364a814dc?signature=AYABeJNpn%2BIJHVvDIWl1Mm9lUbsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBmhjzwqert7E5Jb4Jq%2FCG8QAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDM%2F02RvdD6fHjq5MNAIBEIA79h%2FVZ3sf1tCSLnbJMtEIHMPQ0mxmvXK2t8aon%2FPQOP7qRmi7YT2j3Zo2zrPQ883c2d6RgfQsuM0pvBQAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgG8mdWEnN2oyeNJxiXF3zUaAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMm6BbXwwGva9bMBzXAgEQgDtr5aApzbc5ypbyOtyw2NdAuDxZYy17Lw6TVjCpGu0xfylNndzeT7rZSPBFq0X4Luy8RSzFXvuFgCRFsgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfcBleGd9Nrj66QhqUKENx0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAw6Iw7k32pSOayb5YUCARCAO%2BWf%2BPuJK%2BuioE1VS9%2BZJJ9FR%2F90shq9%2BZOKtNS1d263GtrsgUK0AqF%2FiyFWTe7qygbYEZ%2BLElNvc1%2FHAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFzgKoZxJDWzdRVE7a5ao%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKnYtUK95Ix21uEMfDFtZj1b2CHjGIYqp1mrYAfqcAVKoeYbbzEolEIvQP4LnrqFtIdSo2tSyXg%2B4Rhg5gIOPZI3NY%3D&product=jira)** (site admin required). The link installs the production version, which may be older than this code. Confluence is optional and only needed for the 8D page.
+1. **[Install Nexura on your Jira site](https://developer.atlassian.com/console/install/ca4be5b9-3225-4f7e-8956-84e364a814dc?signature=AYABeJNpn%2BIJHVvDIWl1Mm9lUbsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBmhjzwqert7E5Jb4Jq%2FCG8QAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDM%2F02RvdD6fHjq5MNAIBEIA79h%2FVZ3sf1tCSLnbJMtEIHMPQ0mxmvXK2t8aon%2FPQOP7qRmi7YT2j3Zo2zrPQ883c2d6RgfQsuM0pvBQAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgG8mdWEnN2oyeNJxiXF3zUaAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMm6BbXwwGva9bMBzXAgEQgDtr5aApzbc5ypbyOtyw2NdAuDxZYy17Lw6TVjCpGu0xfylNndzeT7rZSPBFq0X4Luy8RSzFXvuFgCRFsgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfcBleGd9Nrj66QhqUKENx0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAw6Iw7k32pSOayb5YUCARCAO%2BWf%2BPuJK%2BuioE1VS9%2BZJJ9FR%2F90shq9%2BZOKtNS1d263GtrsgUK0AqF%2FiyFWTe7qygbYEZ%2BLElNvc1%2FHAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFzgKoZxJDWzdRVE7a5ao%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKnYtUK95Ix21uEMfDFtZj1b2CHjGIYqp1mrYAfqcAVKoeYbbzEolEIvQP4LnrqFtIdSo2tSyXg%2B4Rhg5gIOPZI3NY%3D&product=jira)** (site admin required). The link installs the production version, which may be older than this code.
 2. Open **Apps > Nexura > Settings > Quality demo**. Choose a service space, then click **Load the Kelbrook world** and **Create the sample complaint**. Kelbrook Pressings, Halden Motor Works and Arkvale Trucks are fictional.
 3. Open the sample complaint. The **Nexura Quality** panel shows everything above within a few seconds.
 4. **Assignable agent:** in Rovo Studio, turn on the **Work items** surface for the *Nexura Quality Agent*. Set a containment task space (an ordinary, non-service space) in Nexura settings. Then assign a containment task to the agent and approve its draft.
 5. **MCP:** Nexura's Rovo actions are also MCP tools. A site admin turns on **"Expose tools to MCP-compatible apps"** in Atlassian Administration, under Rovo settings.
-6. **Confluence:** click **Publish the 8D report** in the panel.
 
 ## Built on Atlassian
 
@@ -37,7 +35,6 @@ Every number comes from tested, deterministic code. The Rovo agent explains, dra
 | Forge KVS, queues, scheduled triggers | Drafts and settings, async analysis, the 5-minute clock tick |
 | Teamwork Graph (persisted queries) | Company goals at risk and the people involved |
 | Jira Assets | Suspect lots link to their Production Lot objects |
-| Confluence pages | The living 8D report |
 
 **Runs on Atlassian:** the Nexura app makes no external calls (no web triggers, no egress).
 
@@ -51,7 +48,6 @@ The optional **Nexura Photo Inspector** ([agent/](agent/)) is a separate app: a 
 | `manage:jira-configuration` | Create the optional "Suspect lots" Assets field |
 | `read/write:cmdb-*` | Publish the demo register to Assets and link suspect lots |
 | `read:graph:*` | Teamwork Graph goals and people |
-| Confluence content, page and space scopes | Create the quality space and write the 8D page |
 | `storage:app`, `report:personal-data` | App storage, and personal data reporting |
 
 See [PRIVACY.md](PRIVACY.md).
@@ -67,7 +63,7 @@ npm run typecheck
 npm test
 ```
 
-- `packages/core`: all domain rules in plain TypeScript (parsing, tracing, clocks, scorecard, recurrence, line stop, cost, drafts, 8D rules and report), with tests.
+- `packages/core`: all domain rules in plain TypeScript (parsing, tracing, clocks, scorecard, recurrence, line stop, cost, drafts and 8D rules), with tests.
 - `app`: the Forge app (manifest, resolvers, services, UI Kit frontend, Rovo prompt).
 - `agent`: the optional Photo Inspector (Forge remote agent and Cloudflare Worker).
 
