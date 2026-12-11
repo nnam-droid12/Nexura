@@ -141,7 +141,6 @@ export function registerQuality(resolver: Resolver): void {
     await assertCanView(issueKey);
     if (!['containment', 'interim', 'final'].includes(payload.milestone)) throw new Error('Unknown milestone.');
     await markMilestone(issueKey, payload.milestone, context.accountId ?? 'user');
-    await (await import('../service/report')).refreshReport(issueKey);
     return { ok: true };
   });
 
@@ -194,20 +193,6 @@ export function registerQuality(resolver: Resolver): void {
     if (!issueKey) throw new Error('No issue in context.');
     await assertCanView(issueKey);
     return inspectPhotos(issueKey);
-  });
-  resolver.define('report.get', async ({ payload, context }: Req<{ issueKey?: string }>) => {
-    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
-    if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
-    const { reportRef } = await import('../service/report');
-    return { ref: await reportRef(issueKey) };
-  });
-  resolver.define('report.publish', async ({ payload, context }: Req<{ issueKey?: string }>) => {
-    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
-    if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
-    const { publishReport } = await import('../service/report');
-    return { ref: await publishReport(issueKey, 'user') };
   });
   resolver.define('assets.lots', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
@@ -266,7 +251,6 @@ export function registerQuality(resolver: Resolver): void {
     if (!issueKey) throw new Error('No issue in context.');
     await assertCanView(issueKey);
     const r = await save8D(issueKey, (payload.patch ?? {}) as never, context.accountId ?? 'user');
-    await (await import('../service/report')).refreshReport(issueKey);
     return { eightD: await gateFor(issueKey), gate: r.gate };
   });
 

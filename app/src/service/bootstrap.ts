@@ -83,39 +83,6 @@ export async function runBootstrap(spec: string): Promise<void> {
     out[step] = st.quality.actionsProject;
     console.log(`[nexura] bootstrap containment task space: ${st.quality.actionsProject}`);
   }
-  if (steps.includes('spaces')) {
-    const { default: api, route } = await import('@forge/api');
-    const r = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?limit=50`, { headers: { Accept: 'application/json' } });
-    const j = r.status === 200 ? ((await r.json()) as { results?: { key: string; name: string; type: string }[] }).results ?? [] : [];
-    out.spaces = { status: r.status, spaces: j.map((x) => `${x.key}:${x.name}:${x.type}`) };
-  }
-  // `KCQ:make-space=KQ` creates the Confluence space for the 8D reports when it is missing.
-  for (const step of steps.filter((x) => x.startsWith('make-space='))) {
-    const { default: api, route } = await import('@forge/api');
-    const key = step.slice('make-space='.length).toUpperCase();
-    const have = await api.asApp().requestConfluence(route`/wiki/api/v2/spaces?keys=${key}`, { headers: { Accept: 'application/json' } });
-    const exists = have.status === 200 && (((await have.json()) as { results?: unknown[] }).results ?? []).length > 0;
-    if (exists) { out[step] = 'exists'; continue; }
-    const r = await api.asApp().requestConfluence(route`/wiki/rest/api/space`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ key, name: 'Kelbrook Quality', description: { plain: { value: '8D reports for customer quality escapes, kept up to date by Nexura.', representation: 'plain' } } }),
-    });
-    out[step] = { status: r.status, body: (await r.text()).slice(0, 200) };
-  }
-  // `KCQ:report=KCQ-21` publishes the living 8D page as the app.
-  for (const step of steps.filter((x) => x.startsWith('report='))) {
-    try {
-      const { publishReport } = await import('./report');
-      const r = await publishReport(step.slice('report='.length).toUpperCase(), 'app');
-      out[step] = r.url;
-    } catch (e) { out[step] = { error: e instanceof Error ? e.message : String(e) }; }
-  }
-  // `KCQ:confluence=QUAL` sets the space for the living 8D reports.
-  for (const step of steps.filter((x) => x.startsWith('confluence='))) {
-    const { saveSettings } = await import('../settings');
-    const st = await saveSettings({ quality: { confluenceSpace: step.slice('confluence='.length) } as never });
-    out[step] = st.quality.confluenceSpace;
-  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();

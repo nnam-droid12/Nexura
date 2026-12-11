@@ -152,7 +152,6 @@ export async function approveDraft(taskKey: string, accountId: string | undefine
   await kvs.set(draftKey(taskKey), { ...d, state: 'sent', approvedBy: name, approvedAt: new Date().toISOString() } satisfies StoredDraft);
   await addActivity({ at: new Date().toISOString(), kind: 'crew_approved', issue_key: d.complaintKey, actor: accountId ?? 'user', summary: `${taskKey}: ${d.subject} approved by ${name}. ${sent}` });
   await notifyChanged([d.complaintKey, taskKey], 'task');
-  await (await import('./report')).refreshReport(d.complaintKey);
   return { ok: true, sent: `${sent}${closed ? ` ${taskKey} moved to ${closed}.` : ''}` };
 }
 
