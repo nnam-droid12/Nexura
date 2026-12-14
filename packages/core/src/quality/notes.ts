@@ -145,3 +145,28 @@ export function clockAlertNote(c: ClockStatus, customerName: string, timeZone: s
       : `Confirm the status with the owner of each containment task, or tell ${customerName} early if it will be late.`)),
   ));
 }
+
+const STATE_WORD: Record<string, string> = { safe: 'covered', tight: 'tight', miss: 'will stop', stopped: 'stopped', unknown: 'unknown' };
+
+/**
+ * Internal note after Nexura reads a customer's email reply with stock figures: what they said,
+ * the new countdown, and what changed since the last one.
+ */
+export function supplyReplyNote(args: { customer: string; evidence: string[]; before: EscapeAnalysis['lineStop']; after: NonNullable<EscapeAnalysis['lineStop']>; timeZone: string; now: string }) {
+  const { after: ls, before } = args;
+  const nowMs = Date.parse(args.now);
+  const lines: AdfInline[][] = [];
+  if (ls.runoutAt) lines.push([strong('Runs out: '), t(`${fmtInstant(ls.runoutAt, args.timeZone)}${Date.parse(ls.runoutAt) > nowMs ? ` (in ${formatDuration(Date.parse(ls.runoutAt) - nowMs)})` : ''}`)]);
+  if (ls.best) lines.push([strong('Fastest good parts: '), t(`${ls.best.label.toLowerCase()}, ${fmtInstant(ls.best.readyAt, args.timeZone)}`)]);
+  if (before && before.state !== ls.state) lines.push([strong('Changed: '), t(`${STATE_WORD[before.state]} → ${STATE_WORD[ls.state]}`)]);
+  const kind = ls.state === 'safe' ? 'success' : ls.state === 'tight' ? 'warning' : ls.state === 'unknown' ? 'info' : 'error';
+  return doc(
+    panel(kind,
+      p(strong('Line-stop countdown updated'), t(` from ${args.customer}'s reply: "${args.evidence.join('", "')}"`)),
+      p(t(ls.headline)),
+      ul(...lines),
+      ...ls.advice.map((x) => p(t(x))),
+    ),
+    p(em('Nexura read the figures from the reply; the countdown, the customer portal and the containment drafts now use them.')),
+  );
+}

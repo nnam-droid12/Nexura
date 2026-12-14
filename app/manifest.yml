@@ -27,6 +27,12 @@ modules:
         - avi:jira:created:issue
       filter:
         ignoreSelf: true
+    - key: nexura-on-commented
+      function: onCommented
+      events:
+        - avi:jira:commented:issue
+      filter:
+        ignoreSelf: true
     - key: nexura-on-lifecycle
       function: onLifecycle
       events:
@@ -322,6 +328,8 @@ modules:
       handler: index.approveStepAction
     - key: onIssueUpdated
       handler: index.onIssueUpdated
+    - key: onCommented
+      handler: index.onCommented
     - key: onLifecycle
       handler: index.onLifecycle
     - key: clocks

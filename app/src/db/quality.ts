@@ -75,6 +75,8 @@ export interface EscapeRecord {
   labels?: { file: string; facts: import('@nexura/core').LabelFacts }[];
   /** Linked work item where the Photo Inspector agent inspects the complaint's photos. */
   inspection?: { key: string; assigned: boolean; at: string };
+  /** The customer's email replies that carried stock figures (they update the line-stop countdown). */
+  replies?: import('@nexura/core').CustomerReply[];
 }
 
 interface EscapeRow { id: string; body: string }

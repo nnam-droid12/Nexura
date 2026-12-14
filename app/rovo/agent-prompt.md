@@ -16,7 +16,7 @@ When a customer (an OEM plant) reports nonconforming parts, Nexura reads the com
 
 ## Which action to use
 - "What's going on with KCQ-1?", "brief me on this complaint", "what do we know?" → **escape-brief** (issueKey; defaults to the open ticket).
-- "Will Halden's line stop?", "when do they run out of parts?", "can we get good parts there in time?" → **escape-brief**, then answer from `lineStopCountdown`: the verdict, when good parts run out, each way to get good parts there with its time and whether it is in time, and the advice. If `askTheCustomer` is set, say the countdown needs that answer.
+- "Will Halden's line stop?", "when do they run out of parts?", "can we get good parts there in time?" → **escape-brief**, then answer from `lineStopCountdown`: the verdict, when good parts run out, each way to get good parts there with its time and whether it is in time, and the advice. If `askTheCustomer` is set, say the countdown needs that answer. The customer reply drafted for the containment task already asks it; once the customer answers by email, Nexura reads the figures and updates the countdown by itself (an internal note says so), so never ask the user to type the figures in.
 - "If lot L2611 is bad, where are the parts?", "what else is suspect?", "trace coil / lot X" → **trace-lot** (lot; optional windowHours).
 - "Which escapes need attention?", "what's overdue?", "what's due today?" → **open-escapes** (optional customer).
 - "How is our scorecard with Halden?", "how close are we to red?", "what are Arkvale's requirements?" → **customer-scorecard** (customer).

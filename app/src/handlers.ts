@@ -6,9 +6,9 @@ import { reportPersonalData } from './service/privacy';
 const migrate = new Queue({ key: 'nexura-migrate' });
 const work = new Queue({ key: 'nexura-teammate' });
 
-type Job = { kind: 'escape'; issueKey: string } | { kind: 'task'; issueKey: string } | { kind: 'bootstrap'; spec: string };
+type Job = { kind: 'escape'; issueKey: string } | { kind: 'task'; issueKey: string } | { kind: 'reply'; issueKey: string; commentId: string } | { kind: 'bootstrap'; spec: string };
 
-interface JiraEvent { issue?: { key?: string }; changelog?: { items?: { field?: string; fieldId?: string }[] } }
+interface JiraEvent { issue?: { key?: string }; comment?: { id?: string }; changelog?: { items?: { field?: string; fieldId?: string }[] } }
 
 const push = (job: Job, delayInSeconds?: number) => work.push({ body: job as unknown as Record<string, unknown>, ...(delayInSeconds ? { delayInSeconds } : {}) });
 
@@ -23,6 +23,11 @@ export async function onIssueUpdated(event: JiraEvent): Promise<void> {
   const fields = (event.changelog?.items ?? []).map((i) => String(i.field ?? i.fieldId ?? '').toLowerCase());
   if (fields.includes('status')) await push({ kind: 'task', issueKey });
   if (fields.includes('description') || fields.includes('summary')) await push({ kind: 'escape', issueKey });
+}
+
+/** A comment, e.g. the customer's email reply: Nexura reads stock figures from it. */
+export async function onCommented(event: JiraEvent): Promise<void> {
+  if (event.issue?.key && event.comment?.id) await push({ kind: 'reply', issueKey: event.issue.key, commentId: event.comment.id });
 }
 
 export async function onLifecycle(): Promise<void> {
@@ -48,6 +53,12 @@ export async function teammateConsumer(event: AsyncEvent): Promise<void> {
   if (job.kind === 'bootstrap') {
     const { runBootstrap } = await import('./service/bootstrap');
     await runBootstrap(job.spec);
+    return;
+  }
+  if (job.kind === 'reply') {
+    const { readCustomerReply } = await import('./service/escape');
+    const r = await readCustomerReply(job.issueKey, job.commentId);
+    if (r.status === 'updated') console.log(`[nexura] ${job.issueKey}: customer reply read, line stop ${r.state}`);
     return;
   }
   if (job.kind === 'task') {

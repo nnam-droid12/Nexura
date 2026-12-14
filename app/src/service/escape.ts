@@ -159,6 +159,7 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     id, text: facts.text, reporterEmail: facts.reporterEmail, reportedAt: existing?.escape.reportedAt ?? facts.created, now, world, issueKey, labels,
     overrides: existing?.overrides,
     milestones: existing ? { containedAt: existing.escape.containedAt, interimAt: existing.escape.interimAt, closedAt: existing.escape.closedAt } : undefined,
+    replies: existing?.replies,
   });
   if (!existing && !looksLikeComplaint(analysis)) return { status: 'not_a_complaint' };
 
@@ -176,6 +177,7 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     demo: existing?.demo ?? opts.demo,
     labels,
     inspection: existing?.inspection,
+    replies: existing?.replies,
   };
   record.stage = stageOf(record, analysis);
 
@@ -257,8 +259,52 @@ export async function currentAnalysis(issueKey: string, now = new Date()): Promi
     id: record.escape.id, text: record.text, reporterEmail: record.reporterEmail, reportedAt: record.escape.reportedAt, now, world, issueKey, labels: record.labels ?? [],
     overrides: record.overrides,
     milestones: { containedAt: record.escape.containedAt, interimAt: record.escape.interimAt, closedAt: record.escape.closedAt },
+    replies: record.replies,
   });
   return { record, analysis, world };
+}
+
+/**
+ * A comment on a complaint. When it is the customer's own public reply (usually their email) and
+ * it carries stock figures, Nexura adds it to the escape, recomputes the line-stop countdown and
+ * tells the team in an internal note. Other comments are ignored.
+ */
+export async function readCustomerReply(issueKey: string, commentId: string): Promise<{ status: string; state?: string }> {
+  const seen = `nexura:reply:${textHash(`${issueKey}:${commentId}`)}`;
+  if (await kvs.get(seen)) return { status: 'seen' };
+  await ensureSchema();
+  if (!(await getEscapeByIssue(issueKey))) return { status: 'not_an_escape' };
+  const before = await currentAnalysis(issueKey);
+  if (!before?.analysis.escape) return { status: 'not_an_escape' };
+  const [cr, ir] = await Promise.all([
+    api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } }),
+    api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=reporter`, { headers: { Accept: 'application/json' } }),
+  ]);
+  if (cr.status !== 200) return { status: `comment_${cr.status}` };
+  const c = (await cr.json()) as { body?: unknown; created?: string; jsdPublic?: boolean; author?: { accountId?: string; accountType?: string } };
+  const reporter = ir.status === 200 ? ((await ir.json()) as { fields?: { reporter?: { accountId?: string } } }).fields?.reporter?.accountId : undefined;
+  const fromCustomer = c.author?.accountType === 'customer' || (!!reporter && c.author?.accountId === reporter);
+  if (!fromCustomer || c.jsdPublic === false) return { status: 'not_customer' };
+  const text = adfToText(c.body as never).slice(0, 4000);
+  const { parseLineSupply } = await import('@nexura/core');
+  const found = parseLineSupply(text, before.analysis.lineStop?.usagePerHour);
+  await kvs.set(seen, new Date().toISOString());
+  if (found.coverHours === undefined && found.usagePerHour === undefined) return { status: 'no_figures' };
+
+  const at = c.created ? new Date(c.created).toISOString() : new Date().toISOString();
+  const record = before.record;
+  record.replies = [...(record.replies ?? []), { at, text }];
+  await saveEscape(record, nextDue(before.analysis));
+  const after = await currentAnalysis(issueKey);
+  const ls = after?.analysis.lineStop;
+  if (!after || !ls) return { status: 'saved' };
+  const tz = after.world.calendar.timeZone;
+  const cust = after.world.customers.find((x) => x.id === record.escape.customerId)?.name ?? 'The customer';
+  const { supplyReplyNote } = await import('@nexura/core');
+  await postComment(issueKey, supplyReplyNote({ customer: cust, evidence: found.evidence, before: before.analysis.lineStop, after: ls, timeZone: tz, now: new Date().toISOString() }), true);
+  await addActivity({ at: new Date().toISOString(), kind: 'escape', issue_key: issueKey, actor: 'customer', summary: `${cust} replied with stock figures (${found.evidence.join('; ')}): line-stop countdown ${before.analysis.lineStop?.state ?? 'unknown'} -> ${ls.state}.` });
+  await notifyChanged([issueKey], 'escape');
+  return { status: 'updated', state: ls.state };
 }
 
 /** Record a milestone (containment confirmed, interim 8D sent, 8D closed). */

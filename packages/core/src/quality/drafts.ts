@@ -65,6 +65,7 @@ export function containmentDraft(action: Pick<ActionItem, 'kind' | 'key' | 'titl
         for (const s of ex.inTransit) lines.push(`- Shipment ${s.asn} (${n(s.qty)} pcs of lot ${s.lotNo}) to ${s.plant}: we are asking the carrier to hold it.`);
         for (const p of ex.byPlant) lines.push(`- ${n(p.qty)} delivered pcs at ${p.plant} (lots ${list(p.lotNos)}): we are arranging a 100% sort${sortOpt ? `, with checked parts available from ${fmtInstant(sortOpt.readyAt, tz)}` : ''}.`);
       }
+      const ask = a.lineStop?.state === 'unknown' && a.questions.includes(a.lineStop.question ?? '') ? a.lineStop.question : undefined;
       if (ls && ls.best && ls.runoutAt) lines.push(`- Supply to your line: ${ls.best.label.toLowerCase()} by ${fmtInstant(ls.best.readyAt, tz)}, before your good stock runs out (${fmtInstant(ls.runoutAt, tz)}).`);
       return {
         to: `${cust?.name ?? 'Customer'} supplier quality`, channel: 'customer_reply',
@@ -73,6 +74,7 @@ export function containmentDraft(action: Pick<ActionItem, 'kind' | 'key' | 'titl
           `Thank you for reporting the ${defect} on ${partText}${e?.lotNos.length ? `, lot ${list(e.lotNos)}` : ''}.`,
           ex ? `We treat ${suspects.length} lots as suspect (${list(suspects)}), ${n(ex.totals.atRisk)} pcs in total, and are containing them now:` : 'We are tracing the affected lots and will send the containment scope shortly.',
           ...lines,
+          ...(ask ? [`To protect your line, please reply with one detail: ${ask.charAt(0).toLowerCase()}${ask.slice(1)} We will plan the sort and replacement parts around it.`] : []),
           `We will confirm containment with the sort results by ${containDue ? fmtInstant(containDue.dueAt, tz) : 'your deadline'}${interimDue ? ` and send the interim 8D by ${fmtInstant(interimDue.dueAt, tz)}` : ''}.`,
           `Regards, ${supplier}`,
         ],

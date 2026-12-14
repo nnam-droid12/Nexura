@@ -8,7 +8,7 @@ import { parseComplaint, type ParsedComplaint } from './parse.js';
 import { recurrence, type Recurrence } from './recurrence.js';
 import { scorecardImpact, type ScorecardImpact } from './scorecard.js';
 import { DEFAULT_SUSPECT_POLICY, exposure, suspectLots, type Exposure, type SuspectPolicy } from './trace.js';
-import { lineStopPlan, parseLineSupply, type LineStopPlan, type Logistics } from './linestop.js';
+import { lineStopPlan, mergeLineSupply, type CustomerReply, type LineStopPlan, type Logistics } from './linestop.js';
 import { escapeCost, type CostRates, type EscapeCost } from './cost.js';
 import { checkLabelAgainstText, type LabelCheck, type LabelFacts } from './label.js';
 import type { DefectCode, QCustomer, QEscape, QLot, QPart, QShipment, QStock, WorkCalendar } from './types.js';
@@ -70,6 +70,8 @@ export function analyzeEscape(args: {
   milestones?: Pick<QEscape, 'containedAt' | 'interimAt' | 'closedAt'>;
   /** Facts decoded from label photos attached to the complaint. */
   labels?: { file: string; facts: LabelFacts }[];
+  /** The customer's later email replies; their stock figures update the line-stop countdown. */
+  replies?: CustomerReply[];
 }): EscapeAnalysis {
   const w = args.world;
   const parsed = parseComplaint(args.text, { parts: w.parts, lots: w.lots, customers: w.customers }, { reporterEmail: args.reporterEmail });
@@ -120,13 +122,13 @@ export function analyzeEscape(args: {
   const actions = ex
     ? immediateActions({ exposure: ex, clocks, customers: w.customers, parts: w.parts, flags: parsed, recurrence: rec, reportingCustomerId: customer.id })
     : [];
-  const supply = parseLineSupply(args.text);
+  const supply = mergeLineSupply(args.text, args.replies);
   const lineStop = lineStopPlan({
     escape, customerName: customer.name, supply, lineStopReported: parsed.lineStop, exposure: ex,
     lots: w.lots, shipments: w.shipments, stock: w.stock, calendar: w.calendar, logistics: w.logistics, now: args.now,
   });
-  // Only ask about stock when the customer hinted at it (line stop, usage) but did not say how much.
-  if (lineStop.question && (parsed.lineStop || supply.usagePerHour !== undefined)) questions.push(lineStop.question);
+  // Ask about stock when the customer hinted at it (line stop, usage) or the part is safety-critical.
+  if (lineStop.question && (parsed.lineStop || parsed.safety || supply.usagePerHour !== undefined)) questions.push(lineStop.question);
   const cost = escapeCost({
     escape, part: w.parts.find((p) => p.partNo === partNo), customer, analysis: { exposure: ex, lineStop },
     rates: { sortRatePerHour: w.logistics?.sortRatePerHour, ...w.rates },

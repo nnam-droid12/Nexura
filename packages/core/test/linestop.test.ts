@@ -53,11 +53,13 @@ describe('line-stop countdown', () => {
     expect(a.lineStop!.headline).toMatch(/too late/);
   });
 
-  it('unknown without stock facts, and asks only when the customer hinted at a line stop', () => {
+  it('unknown without stock facts; asks only for safety parts or when the customer hinted at a line stop', () => {
     const text = DEMO_COMPLAINT.body.replace(/That leaves.*per day\./, '');
     const a = analyzeEscape({ id: 'E', text, reportedAt: W.complaintAt, now: NOW, world: W });
     expect(a.lineStop!.state).toBe('unknown');
-    expect(a.questions).toEqual([]);
+    expect(a.questions).toHaveLength(1); // safety part
+    const plain = analyzeEscape({ id: 'E', text: text.replace(/This is a safety-related part\. /, ''), reportedAt: W.complaintAt, now: NOW, world: W });
+    expect(plain.questions).toEqual([]);
     const b = analyzeEscape({ id: 'E', text: `${text}\nOur line is down.`, reportedAt: W.complaintAt, now: NOW, world: W });
     expect(b.lineStop!.state).toBe('stopped');
   });

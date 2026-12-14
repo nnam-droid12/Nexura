@@ -39,6 +39,8 @@ export interface LineSupply {
   coverHours?: number;
   /** The customer's words each number came from. */
   evidence: string[];
+  /** When the cover was stated (a later reply); the complaint's time when absent. */
+  asOf?: string;
 }
 
 const WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, half: 0.5, 'half a': 0.5, 'half an': 0.5 };
@@ -48,7 +50,7 @@ const N = String.raw`(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?|half an?|half|an?|one|two
 const UNIT = String.raw`(hours?|hrs?|shifts?|days?|weeks?)`;
 
 /** Reads the customer's stock cover and usage from the complaint text. */
-export function parseLineSupply(text: string): LineSupply {
+export function parseLineSupply(text: string, knownUsagePerHour?: number): LineSupply {
   const out: LineSupply = { evidence: [] };
   const usage = new RegExp(String.raw`(\d{1,3}(?:,\d{3})+|\d+)\s*(?:pcs|pieces|parts|units|[a-z]+s)?\s*(?:per|a|an|each|\/)\s*(hour|shift|day|week)\b`, 'i').exec(text);
   if (usage && !/\b(?:hours?|hrs?|shifts?|days?|weeks?)\s*(?:per|a|an|each|\/)\s*\w+$/i.test(usage[0]) && /\b(?:use|uses|using|usage|consum\w*|build|builds|run|runs|need|needs|demand|rate|call[- ]?off)\b/i.test(text.slice(Math.max(0, usage.index - 60), usage.index + usage[0].length + 20))) {
@@ -60,16 +62,41 @@ export function parseLineSupply(text: string): LineSupply {
     new RegExp(String.raw`(?:stock|cover|supply|inventory|parts)\s+(?:for|to cover|lasts?|left for|that lasts?)\s+(?:about|around|only|just|another)?\s*${N}\s+(?:more\s+)?${UNIT}`, 'i'),
     new RegExp(String.raw`(?:line|production)\s+(?:will\s+)?(?:stop|stops|go(?:es)?\s+down)\s+in\s+(?:about|around|less than)?\s*${N}\s+${UNIT}`, 'i'),
     new RegExp(String.raw`(?:run|runs|running)\s+out\s+in\s+(?:about|around|less than)?\s*${N}\s+${UNIT}`, 'i'),
+    new RegExp(String.raw`\b${N}\s+${UNIT}\s+(?:of\s+\w+\s+)?left\b`, 'i'),
   ];
   for (const re of cover) {
     const m = re.exec(text);
     if (m) { out.coverHours = num(m[1]!.trim()) * UNIT_HOURS(m[2]!); out.evidence.push(m[0].trim()); break; }
   }
-  if (out.coverHours === undefined && out.usagePerHour) {
-    const good = /(\d{1,3}(?:,\d{3})+|\d+)\s+(?:good|clean|ok|certified)\s+(?:pcs|pieces|parts|units|[a-z]+s)\b/i.exec(text);
-    if (good) { out.coverHours = num(good[1]!) / out.usagePerHour; out.evidence.push(good[0].trim()); }
+  const rate = out.usagePerHour ?? knownUsagePerHour;
+  if (out.coverHours === undefined && rate) {
+    const good = /(\d{1,3}(?:,\d{3})+|\d+)\s+(?:good|clean|ok|certified)\s+(?:pcs|pieces|parts|units|[a-z]+s)\b/i.exec(text)
+      ?? /(\d{1,3}(?:,\d{3})+|\d+)\s+(?:(?:good|clean|ok)\s+)?(?:pcs|pieces|parts|units|[a-z]+s)?\s*(?:left|remaining)\b/i.exec(text);
+    if (good && !/^\d+\s*(?:hours?|hrs?|shifts?|days?|weeks?)\b/i.test(good[0])) { out.coverHours = num(good[1]!) / rate; out.evidence.push(good[0].trim()); }
   }
   return out;
+}
+
+/** A later message from the customer (an email reply on the complaint). */
+export interface CustomerReply { at: string; text: string }
+
+/**
+ * The customer's latest word on their stock: the complaint, then each reply in order. A reply's
+ * cover counts from when it was written; usage from any message carries forward.
+ */
+export function mergeLineSupply(complaint: string, replies: CustomerReply[] = []): LineSupply {
+  let s = parseLineSupply(complaint);
+  for (const r of [...replies].sort((a, b) => a.at.localeCompare(b.at))) {
+    const p = parseLineSupply(r.text, s.usagePerHour);
+    if (p.usagePerHour === undefined && p.coverHours === undefined) continue;
+    s = {
+      usagePerHour: p.usagePerHour ?? s.usagePerHour,
+      coverHours: p.coverHours ?? s.coverHours,
+      asOf: p.coverHours !== undefined ? r.at : s.asOf,
+      evidence: p.coverHours !== undefined ? p.evidence : [...s.evidence, ...p.evidence],
+    };
+  }
+  return s;
 }
 
 /** The instant `hours` of line running after `startIso`, skipping the customer's non-working days. */
@@ -174,8 +201,8 @@ export function lineStopPlan(args: {
   let runoutAt: string | undefined;
   let basis: string | undefined;
   if (args.supply.coverHours !== undefined) {
-    runoutAt = addRunningHours(e.reportedAt, args.supply.coverHours, args.calendar);
-    basis = `The customer wrote "${args.supply.evidence.join('", "')}": about ${formatDuration(args.supply.coverHours * HOUR)} of running, counted from their email on working days only.`;
+    runoutAt = addRunningHours(args.supply.asOf ?? e.reportedAt, args.supply.coverHours, args.calendar);
+    basis = `The customer wrote "${args.supply.evidence.join('", "')}": about ${formatDuration(args.supply.coverHours * HOUR)} of running, counted from their ${args.supply.asOf ? 'reply' : 'email'} on working days only.`;
   } else if (args.lineStopReported) {
     runoutAt = e.reportedAt;
     basis = 'The customer reports their line has already stopped.';
