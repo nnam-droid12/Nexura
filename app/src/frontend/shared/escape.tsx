@@ -15,6 +15,7 @@ import {
   Strong,
   Text,
   xcss,
+  HorizontalBarChart,
 } from '@forge/react';
 import type { escapeView } from '../../resolvers/quality';
 import { AssetsLots, MapButton } from './map';
@@ -51,7 +52,7 @@ export function LineStop({ l }: { l: NonNullable<EscapeViewModel['lineStop']> })
     return (
       <SectionMessage appearance="information" title="Line-stop countdown">
         <Text>{l.headline} Ask: {l.question}</Text>
-        <Text size="small">Add the answer to the request and Nexura works out when their line runs out of good parts.</Text>
+        <Text size="small">The customer containment reply asks this. When the customer answers by email, Nexura reads the figures and starts the countdown by itself.</Text>
       </SectionMessage>
     );
   }
@@ -62,6 +63,21 @@ export function LineStop({ l }: { l: NonNullable<EscapeViewModel['lineStop']> })
           <Lozenge appearance={l.state === 'safe' ? 'success' : l.state === 'tight' ? 'moved' : 'removed'} isBold>{LINE_WORD[l.state]}</Lozenge>
           <Strong>{l.headline}</Strong>
         </Inline>
+        {l.runoutHours !== null && (
+          <HorizontalBarChart
+            title="Good parts vs. the customer's stock (hours from now)"
+            subtitle="Any bar longer than the stock bar arrives after their line stops"
+            data={[
+              { label: `${l.plant}: good stock runs out`, hours: l.runoutHours, status: 'Their stock' },
+              ...l.options.map((o) => ({ label: o.label, hours: o.hours, status: o.inTime ? 'In time' : 'Too late' })),
+            ]}
+            xAccessor="hours"
+            yAccessor="label"
+            colorAccessor="status"
+            height={220}
+            hideMenu
+          />
+        )}
         <DynamicTable
           head={{ cells: [{ key: 'how', content: 'How good parts get there' }, { key: 'when', content: 'Ready at the plant' }, { key: 'ok', content: 'In time?' }] }}
           rows={l.options.map((o) => ({ key: o.key, cells: [
