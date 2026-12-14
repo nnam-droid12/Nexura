@@ -62,9 +62,11 @@ export async function teammateConsumer(event: AsyncEvent): Promise<void> {
     return;
   }
   if (job.kind === 'task') {
-    const { onContainmentTaskChanged } = await import('./service/escape');
+    const { onContainmentTaskChanged, onComplaintResolved } = await import('./service/escape');
     const r = await onContainmentTaskChanged(job.issueKey);
     if (r.escape) console.log(`[nexura] containment task ${job.issueKey}: ${JSON.stringify(r)}`);
+    const c = await onComplaintResolved(job.issueKey);
+    if (c.status !== 'skip' && c.status !== 'open') console.log(`[nexura] ${job.issueKey} resolved: closure letter ${c.status}`);
     return;
   }
   if (job.kind !== 'escape') return;

@@ -440,3 +440,53 @@ export async function inspectPhotos(issueKey: string): Promise<{ key: string }> 
   await saveEscape(record, nextDue(analysis));
   return { key: record.inspection!.key };
 }
+
+/**
+ * The complaint was resolved: send the customer the 8D closure letter (a public reply, so JSM
+ * emails it), once. Only when the 8D is complete; otherwise the team gets an internal note of
+ * what is missing. Resolving the complaint is the engineer's approval to send it.
+ */
+export async function onComplaintResolved(issueKey: string): Promise<{ status: string }> {
+  await ensureSchema();
+  const rec = await getEscapeByIssue(issueKey);
+  if (!rec?.escape.customerId || rec.alerts.some((a) => a.startsWith('closure:'))) return { status: 'skip' };
+  const st = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=status`, { headers: { Accept: 'application/json' } });
+  if (st.status !== 200) return { status: `issue_${st.status}` };
+  const cat = ((await st.json()) as { fields?: { status?: { statusCategory?: { key?: string } } } }).fields?.status?.statusCategory?.key;
+  if (cat !== 'done') return { status: 'open' };
+
+  const q = (await getSettings()).quality;
+  const world = await loadWorld(worldConfig(q));
+  const { closureLetter, DEMO_SUPPLIER, doc, p, strong, t, ul } = await import('@nexura/core');
+  const letter = closureLetter({
+    escape: rec.escape,
+    part: world.parts.find((x) => x.partNo === rec.escape.partNo),
+    customer: world.customers.find((x) => x.id === rec.escape.customerId),
+    eightD: rec.eightD, sorts: rec.sorts ?? [], supplier: q.supplierName || DEMO_SUPPLIER, complaintKey: issueKey, timeZone: world.calendar.timeZone,
+  });
+  const now = new Date().toISOString();
+  if (!letter.ok) {
+    await postComment(issueKey, doc({ type: 'panel', attrs: { panelType: 'warning' }, content: [
+      p(strong('8D closure letter not sent'), t(' • by Nexura')),
+      p(t('The complaint was resolved before the 8D was complete, so the customer has not been sent a closure summary. Still missing:')),
+      ul(...letter.missing.map((m) => [t(m)])),
+    ] }) as never, true);
+    rec.alerts.push('closure:blocked');
+    await saveEscape(rec, null);
+    return { status: 'blocked' };
+  }
+  const sent = await postComment(issueKey, letter.doc, false);
+  if (!sent) {
+    await postComment(issueKey, doc({ type: 'panel', attrs: { panelType: 'warning' }, content: [
+      p(strong('Send this 8D closure letter to the customer'), t(' • by Nexura: Jira did not let the app reply publicly, so please paste it as a reply to the customer.')),
+      ...letter.text.split('\n').map((line) => p(t(line))),
+    ] }) as never, true);
+  }
+  rec.alerts.push(sent ? 'closure:sent' : 'closure:manual');
+  if (!rec.escape.closedAt) { rec.escape = { ...rec.escape, closedAt: now }; rec.stage = 'closed'; }
+  if (!rec.eightD.d8ClosedAt) rec.eightD = { ...rec.eightD, d8ClosedAt: now };
+  await saveEscape(rec, null);
+  await addActivity({ at: now, kind: 'milestone', issue_key: issueKey, actor: 'nexura', summary: `${issueKey}: resolved; 8D closure letter ${sent ? 'emailed to the customer' : 'prepared for the engineer to send'}.` });
+  await notifyChanged([issueKey], 'milestone');
+  return { status: sent ? 'sent' : 'manual' };
+}
