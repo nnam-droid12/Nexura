@@ -83,6 +83,38 @@ export async function runBootstrap(spec: string): Promise<void> {
     out[step] = st.quality.actionsProject;
     console.log(`[nexura] bootstrap containment task space: ${st.quality.actionsProject}`);
   }
+  // `KCQ:selftest` runs the reply loop, skip ahead and the closure letter on a fresh sample complaint.
+  if (steps.includes('selftest')) {
+    const log: Record<string, unknown> = {};
+    try {
+      const { key } = await createSampleComplaint('app');
+      log.sample = key;
+      log.analyse = await analyseComplaint(key, { force: true });
+      const esc = await import('./escape');
+      const cur0 = await esc.currentAnalysis(key);
+      log.start = { lineStop: cur0?.analysis.lineStop?.state, questions: cur0?.analysis.questions.length, tasks: cur0?.record.tasks.length };
+      log.skip = await esc.skipAhead(key, 4, 'selftest');
+      log.reply = await esc.applyCustomerReply(key, 'Update from Sunderland: after a delivery from your other plant we now have 2 days left. Usage is unchanged.', new Date().toISOString());
+      log.noFigures = await esc.applyCustomerReply(key, 'Thanks, the sort crew has arrived on site.', new Date().toISOString());
+      await esc.markMilestone(key, 'containment', 'selftest');
+      const { save8D } = await import('./eightd');
+      const g = await save8D(key, {
+        d1Team: ['Quality engineer', 'Production supervisor'],
+        d3Containment: { verifiedAt: new Date().toISOString() },
+        d4RootCause: { occurrence: 'Coil C-88213 was below the minimum elongation for the bend radius.', escape: 'Incoming inspection did not test elongation on this coil.', verified: true },
+        d5Actions: 'Elongation test on every coil before release to the press line.',
+        d6Implemented: { at: new Date().toISOString(), evidence: 'three clean lots since the change', verifiedEffective: true },
+        d7Prevent: { pfmeaUpdated: true, controlPlanUpdated: true },
+        sortsCsv: 'Sunderland Assembly, 7200, 52, L2610 L2611 L2612',
+      }, 'selftest');
+      log.gate = g.gate;
+      const { transitionTo } = await import('./crew');
+      log.resolvedTo = await transitionTo(key, (s) => s.category === 'done' && !/cancel|declin|won/i.test(s.name), false);
+      log.closure = await esc.onComplaintResolved(key);
+    } catch (e) { log.error = e instanceof Error ? e.message : String(e); }
+    out.selftest = log;
+    console.log(`[nexura] selftest: ${JSON.stringify(log)}`);
+  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();

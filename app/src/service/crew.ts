@@ -59,7 +59,7 @@ export async function buildDraft(taskKey: string): Promise<{ draft: StepDraft; c
   return { draft, complaintKey: ctx.complaintKey, actionKey: ctx.action.key, kind: ctx.action.kind, facts };
 }
 
-async function transitionTo(taskKey: string, pick: (to: { name: string; category: string }) => boolean, asUser: boolean): Promise<string | null> {
+export async function transitionTo(taskKey: string, pick: (to: { name: string; category: string }) => boolean, asUser: boolean): Promise<string | null> {
   const req = asUser ? api.asUser() : api.asApp();
   const res = await req.requestJira(route`/rest/api/3/issue/${taskKey}/transitions`, { headers: { Accept: 'application/json' } });
   if (res.status !== 200) return null;

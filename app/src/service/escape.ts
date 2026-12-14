@@ -274,8 +274,6 @@ export async function readCustomerReply(issueKey: string, commentId: string): Pr
   if (await kvs.get(seen)) return { status: 'seen' };
   await ensureSchema();
   if (!(await getEscapeByIssue(issueKey))) return { status: 'not_an_escape' };
-  const before = await currentAnalysis(issueKey);
-  if (!before?.analysis.escape) return { status: 'not_an_escape' };
   const [cr, ir] = await Promise.all([
     api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } }),
     api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=reporter`, { headers: { Accept: 'application/json' } }),
@@ -285,13 +283,17 @@ export async function readCustomerReply(issueKey: string, commentId: string): Pr
   const reporter = ir.status === 200 ? ((await ir.json()) as { fields?: { reporter?: { accountId?: string } } }).fields?.reporter?.accountId : undefined;
   const fromCustomer = c.author?.accountType === 'customer' || (!!reporter && c.author?.accountId === reporter);
   if (!fromCustomer || c.jsdPublic === false) return { status: 'not_customer' };
-  const text = adfToText(c.body as never).slice(0, 4000);
+  await kvs.set(seen, new Date().toISOString());
+  return applyCustomerReply(issueKey, adfToText(c.body as never).slice(0, 4000), c.created ? new Date(c.created).toISOString() : new Date().toISOString());
+}
+
+/** The customer's reply text, already checked to be theirs: update the countdown if it has figures. */
+export async function applyCustomerReply(issueKey: string, text: string, at: string): Promise<{ status: string; state?: string; before?: string }> {
+  const before = await currentAnalysis(issueKey);
+  if (!before?.analysis.escape) return { status: 'not_an_escape' };
   const { parseLineSupply } = await import('@nexura/core');
   const found = parseLineSupply(text, before.analysis.lineStop?.usagePerHour);
-  await kvs.set(seen, new Date().toISOString());
   if (found.coverHours === undefined && found.usagePerHour === undefined) return { status: 'no_figures' };
-
-  const at = c.created ? new Date(c.created).toISOString() : new Date().toISOString();
   const record = before.record;
   record.replies = [...(record.replies ?? []), { at, text }];
   await saveEscape(record, nextDue(before.analysis));
@@ -304,7 +306,7 @@ export async function readCustomerReply(issueKey: string, commentId: string): Pr
   await postComment(issueKey, supplyReplyNote({ customer: cust, evidence: found.evidence, before: before.analysis.lineStop, after: ls, timeZone: tz, now: new Date().toISOString() }), true);
   await addActivity({ at: new Date().toISOString(), kind: 'escape', issue_key: issueKey, actor: 'customer', summary: `${cust} replied with stock figures (${found.evidence.join('; ')}): line-stop countdown ${before.analysis.lineStop?.state ?? 'unknown'} -> ${ls.state}.` });
   await notifyChanged([issueKey], 'escape');
-  return { status: 'updated', state: ls.state };
+  return { status: 'updated', state: ls.state, before: before.analysis.lineStop?.state };
 }
 
 /** Record a milestone (containment confirmed, interim 8D sent, 8D closed). */
@@ -458,7 +460,9 @@ export async function onComplaintResolved(issueKey: string): Promise<{ status: s
   const q = (await getSettings()).quality;
   const world = await loadWorld(worldConfig(q));
   const { closureLetter, DEMO_SUPPLIER, doc, p, strong, t, ul } = await import('@nexura/core');
-  const letter = closureLetter({
+  const { closeGate } = await import('./eightd');
+  const gate = closeGate(rec.escape.containedAt, rec.eightD ?? {});
+  const letter = !gate.ok ? { ok: false as const, missing: gate.missing } : closureLetter({
     escape: rec.escape,
     part: world.parts.find((x) => x.partNo === rec.escape.partNo),
     customer: world.customers.find((x) => x.id === rec.escape.customerId),
