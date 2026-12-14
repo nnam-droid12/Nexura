@@ -3,7 +3,7 @@ import api, { route } from '@forge/api';
 import type Resolver from '@forge/resolver';
 import { DEFECT_LABEL, money, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
 import { listEscapes, loadWorld, purgeAll, type EscapeRecord } from '../db/quality';
-import { analyseComplaint, currentAnalysis, inspectPhotos, markMilestone, worldConfig } from '../service/escape';
+import { analyseComplaint, currentAnalysis, inspectPhotos, markMilestone, skipAhead, worldConfig } from '../service/escape';
 import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo, serviceProjects } from '../service/quality-demo';
 import { PHASES, type Phase } from '../service/assets-sync';
 import { ensureSchema } from '../service/schema-guard';
@@ -126,7 +126,14 @@ export function registerQuality(resolver: Resolver): void {
     const cur = await currentAnalysis(issueKey);
     if (!cur) return { escape: null };
     const statuses = await taskStatuses(cur.record.tasks.map((t) => t.key));
-    return { escape: escapeView(cur.record, cur.analysis, cur.world, statuses) };
+    return { escape: escapeView(cur.record, cur.analysis, cur.world, statuses), demo: { canSkip: !!(await qualityDemoState()), skippedHours: cur.record.skippedHours ?? 0 } };
+  });
+
+  resolver.define('escape.skip', async ({ payload, context }: Req<{ issueKey?: string; hours: number }>) => {
+    const issueKey = payload.issueKey ?? context.extension?.issue?.key;
+    if (!issueKey) throw new Error('No issue in context.');
+    await assertCanView(issueKey);
+    return skipAhead(issueKey, Number(payload.hours), context.accountId ?? 'user');
   });
 
   resolver.define('escape.analyse', async ({ payload, context }: Req<{ issueKey?: string }>) => {

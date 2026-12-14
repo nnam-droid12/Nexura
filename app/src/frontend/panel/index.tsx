@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import ForgeReconciler, { Button, EmptyState, Inline, SectionMessage, Spinner, Stack, Text, useProductContext } from '@forge/react';
+import ForgeReconciler, { Button, EmptyState, Inline, Lozenge, SectionMessage, Spinner, Stack, Text, useProductContext } from '@forge/react';
 import { call, useLiveRefresh } from '../shared/ui';
 import { EscapeView, type EscapeViewModel } from '../shared/escape';
 import { EightDCard } from '../shared/eightd';
@@ -12,12 +12,15 @@ function App() {
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState<{ canSkip: boolean; skippedHours: number } | null>(null);
   const [isTask, setIsTask] = useState<boolean | undefined>(undefined);
 
   const load = useCallback(async () => {
     if (!issueKey) return;
     try {
-      setEscape((await call<{ escape: EscapeViewModel | null }>('escape.get', { issueKey })).escape);
+      const r = await call<{ escape: EscapeViewModel | null; demo?: { canSkip: boolean; skippedHours: number } }>('escape.get', { issueKey });
+      setEscape(r.escape);
+      setDemo(r.demo ?? null);
       setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, [issueKey]);
@@ -32,6 +35,10 @@ function App() {
     await call('escape.milestone', { issueKey, milestone: m });
     return m === 'containment' ? 'Containment confirmed. The clock is stopped and the time is recorded.' : m === 'interim' ? 'Interim 8D recorded as sent.' : '8D recorded as closed.';
   });
+  const skip = (hours: number) => void run(async () => {
+    const r = await call<{ skippedHours: number; lineStop?: string }>('escape.skip', { issueKey, hours });
+    return `Demo time moved ${hours} h ahead (${r.skippedHours} h in total). The clocks, countdown and cost now show that moment${r.lineStop ? `; line stop: ${r.lineStop}` : ''}.`;
+  });
   const reanalyse = () => void run(async () => {
     const r = await call<{ status: string; tasks?: number }>('escape.analyse', { issueKey });
     return r.status === 'analysed' ? `Re-analysed from the request: ${r.tasks ?? 0} containment tasks.` : 'Nothing on this request looks like a quality complaint.';
@@ -43,6 +50,13 @@ function App() {
       {error && <SectionMessage appearance="error" title="Nexura could not load this ticket"><Text>{error}</Text></SectionMessage>}
       {note && <SectionMessage appearance="success"><Text>{note}</Text></SectionMessage>}
       {!isTask && <Inline><Button isDisabled={busy} onClick={reanalyse}>Re-analyse from the request</Button></Inline>}
+      {escape && demo?.canSkip && (
+        <Inline space="space.100" alignBlock="center" shouldWrap>
+          <Lozenge appearance="new">Demo time{demo.skippedHours ? ` +${demo.skippedHours} h` : ''}</Lozenge>
+          <Button appearance="subtle" isDisabled={busy} onClick={() => skip(2)}>Skip ahead 2 h</Button>
+          <Button appearance="subtle" isDisabled={busy} onClick={() => skip(4)}>Skip ahead 4 h</Button>
+        </Inline>
+      )}
       {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} />}
       {escape && issueKey && <EightDCard issueKey={issueKey} />}
       {escape === null && issueKey && <CrewTaskView issueKey={issueKey} onResolved={setIsTask} />}

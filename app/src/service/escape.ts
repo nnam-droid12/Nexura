@@ -490,3 +490,28 @@ export async function onComplaintResolved(issueKey: string): Promise<{ status: s
   await notifyChanged([issueKey], 'milestone');
   return { status: sent ? 'sent' : 'manual' };
 }
+
+/**
+ * Demo time travel for judges and videos: move a demo escape `hours` into the past, as if that
+ * much time had passed. Clocks, the line-stop countdown and the cost move on; the clock check runs
+ * at once so due-soon and overdue alerts appear. Only while the demo world is loaded.
+ */
+export async function skipAhead(issueKey: string, hours: number, by: string): Promise<{ skippedHours: number; lineStop?: string }> {
+  const { qualityDemoState } = await import('./quality-demo');
+  if (!(await qualityDemoState())) throw new Error('Skip ahead only works with the demo world loaded (Settings → Quality demo).');
+  if (!(hours > 0 && hours <= 48)) throw new Error('Skip between 1 and 48 hours.');
+  await ensureSchema();
+  const rec = await getEscapeByIssue(issueKey);
+  if (!rec) throw new Error('This request is not a tracked quality escape.');
+  const back = (iso?: string) => (iso ? new Date(Date.parse(iso) - hours * 3_600_000).toISOString() : iso);
+  rec.escape = { ...rec.escape, reportedAt: back(rec.escape.reportedAt)!, containedAt: back(rec.escape.containedAt), interimAt: back(rec.escape.interimAt), closedAt: back(rec.escape.closedAt) };
+  rec.replies = rec.replies?.map((r) => ({ ...r, at: back(r.at)! }));
+  rec.skippedHours = (rec.skippedHours ?? 0) + hours;
+  await saveEscape(rec, null);
+  const cur = await currentAnalysis(issueKey);
+  if (cur) await saveEscape(cur.record, nextDue(cur.analysis));
+  await checkClocks();
+  await addActivity({ at: new Date().toISOString(), kind: 'demo', issue_key: issueKey, actor: by, summary: `${issueKey}: demo time moved ${hours} h ahead (${rec.skippedHours} h in total).` });
+  await notifyChanged([issueKey], 'escape');
+  return { skippedHours: rec.skippedHours, lineStop: cur?.analysis.lineStop?.state };
+}

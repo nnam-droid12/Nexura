@@ -77,6 +77,8 @@ export interface EscapeRecord {
   inspection?: { key: string; assigned: boolean; at: string };
   /** The customer's email replies that carried stock figures (they update the line-stop countdown). */
   replies?: import('@nexura/core').CustomerReply[];
+  /** Demo only: hours the escape was moved into the past with "skip ahead". */
+  skippedHours?: number;
 }
 
 interface EscapeRow { id: string; body: string }
