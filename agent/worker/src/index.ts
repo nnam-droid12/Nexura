@@ -120,8 +120,27 @@ async function upload(env: Env, c: Caller, a: Attachment): Promise<{ uri: string
   return { uri: f.uri, mimeType: f.mimeType ?? a.mimeType };
 }
 
-/** Tries the configured model, then current fallbacks, so a retired model does not break the agent. */
-async function inspect(env: Env, files: { uri: string; mimeType: string }[], prompt: string): Promise<{ raw: unknown; model: string }> {
+/** Waits before each extra round when every model is busy (Gemini answers 503 or 429 at peak times). */
+const RETRY_WAITS_MS = [3000, 8000, 15000];
+
+/**
+ * Tries the configured model, then current fallbacks, so a retired model does not break the agent.
+ * Busy models are skipped at once and all of them are tried again after a short wait.
+ */
+async function inspect(env: Env, files: { uri: string; mimeType: string }[], prompt: string, onBusy: () => Promise<void> = async () => {}): Promise<{ raw: unknown; model: string }> {
+  for (let round = 0; ; round++) {
+    const r = await inspectOnce(env, files, prompt);
+    if ('raw' in r) return r;
+    const wait = RETRY_WAITS_MS[round];
+    if (wait === undefined) throw new Error('Gemini is very busy right now. Nothing was posted. Assign me again in a few minutes.');
+    console.warn(`every Gemini model is busy (${r.busy}); round ${round + 2} in ${wait} ms`);
+    if (round === 0) await onBusy();
+    await new Promise((done) => setTimeout(done, wait));
+  }
+}
+
+async function inspectOnce(env: Env, files: { uri: string; mimeType: string }[], prompt: string): Promise<{ raw: unknown; model: string } | { busy: string }> {
+  let busy = '';
   const models = [...new Set([env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.5-flash-lite'].filter(Boolean) as string[])];
   let last = '';
   for (const model of models) {
@@ -134,13 +153,14 @@ async function inspect(env: Env, files: { uri: string; mimeType: string }[], pro
       }),
     });
     if (r.status === 404 || r.status === 403) { last = `${model}: ${r.status}`; console.warn(`Gemini model ${model} unavailable (${r.status}): ${(await r.text()).slice(0, 200)}`); continue; }
-    if (r.status === 429) throw new Error('Gemini free-tier limit reached for now. Try again in a minute.');
+    if (r.status === 429 || r.status >= 500) { busy += `${model}: ${r.status} `; console.warn(`Gemini ${model} busy (${r.status}): ${(await r.text()).slice(0, 160)}`); continue; }
     if (!r.ok) throw new Error(`Gemini answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const j = (await r.json()) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
     const text = j.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? '').join('') ?? '';
     console.log(`Gemini ${model} answered (${text.length} chars)`);
     return { raw: JSON.parse(text), model };
   }
+  if (busy) return { busy };
   throw new Error(`No Gemini model is available to this key (${last}).`);
 }
 
@@ -194,7 +214,7 @@ async function runInspection(env: Env, c: Caller, t: TaskRec, emit: Emitter, cor
     const files = [];
     for (const p of photos) files.push(await upload(env, c, p));
     await emit.status(t, 'TASK_STATE_WORKING', 'Inspecting the photos…');
-    ({ raw, model } = await inspect(env, files, inspectionPrompt(issue, names, correction)));
+    ({ raw, model } = await inspect(env, files, inspectionPrompt(issue, names, correction), () => emit.status(t, 'TASK_STATE_WORKING', 'Gemini is busy. Trying again in a few seconds…')));
   }
   const f = toFindings(raw, issue, names, model);
   t.findings = f;
