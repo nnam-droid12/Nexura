@@ -466,7 +466,8 @@ export async function onComplaintResolved(issueKey: string): Promise<{ status: s
     escape: rec.escape,
     part: world.parts.find((x) => x.partNo === rec.escape.partNo),
     customer: world.customers.find((x) => x.id === rec.escape.customerId),
-    eightD: rec.eightD, sorts: rec.sorts ?? [], supplier: q.supplierName || DEMO_SUPPLIER, complaintKey: issueKey, timeZone: world.calendar.timeZone,
+    // Containment may be confirmed after the 8D was last saved: the confirmation is the D3 verification.
+    eightD: { ...rec.eightD, d3Containment: { ...(rec.eightD?.d3Containment ?? {}), verifiedAt: rec.eightD?.d3Containment?.verifiedAt ?? rec.escape.containedAt } }, sorts: rec.sorts ?? [], supplier: q.supplierName || DEMO_SUPPLIER, complaintKey: issueKey, timeZone: world.calendar.timeZone,
   });
   const now = new Date().toISOString();
   if (!letter.ok) {
