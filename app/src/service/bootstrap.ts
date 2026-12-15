@@ -210,6 +210,21 @@ export async function runBootstrap(spec: string): Promise<void> {
     }
     console.log(`[nexura] ${step}: ${JSON.stringify(out[step])}`);
   }
+  // `KCQ:mailcheck=KCQ-34` (reads only): would JSM email this request's customer? No addresses are logged.
+  for (const step of steps.filter((x) => x.startsWith('mailcheck='))) {
+    const key = step.slice('mailcheck='.length).toUpperCase();
+    const { default: api, route } = await import('@forge/api');
+    const H = { headers: { Accept: 'application/json' } };
+    const ir = (await (await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=reporter,creator,status,comment`, H)).json()) as { fields?: { status?: { name?: string }; reporter?: { accountId?: string; accountType?: string }; creator?: { accountId?: string }; comment?: { comments?: { id: string; created: string; jsdPublic?: boolean; author?: { accountId?: string; accountType?: string } }[] } } };
+    const rep = ir.fields?.reporter;
+    const sd = await api.asApp().requestJira(route`/rest/servicedeskapi/request/${key}?expand=participant,requestType`, H);
+    const sj = sd.status === 200 ? ((await sd.json()) as { requestType?: { name?: string }; participants?: { size?: number } }) : undefined;
+    out[step] = {
+      status: ir.fields?.status?.name, requestType: sj?.requestType?.name ?? `none (${sd.status})`, reporterType: rep?.accountType, participants: sj?.participants?.size,
+      comments: (ir.fields?.comment?.comments ?? []).map((c) => ({ at: c.created, public: c.jsdPublic, by: c.author?.accountId === rep?.accountId ? 'reporter' : c.author?.accountType })),
+    };
+    console.log(`[nexura] ${step}: ${JSON.stringify(out[step])}`);
+  }
   // `KCQ:workflow` reads the project's workflows (changes nothing) and logs each transition's rules.
   if (steps.includes('workflow')) {
     const { default: api, route } = await import('@forge/api');
