@@ -31,6 +31,9 @@ interface Issue { id: string; key: string; summary: string; description: string 
 interface TaskRec {
   id: string; contextId: string; installationId: string; state: State; text: string; at: string;
   issue?: Issue; source?: Issue | null; findings?: Findings; artifacts: { artifactId: string; name: string; parts: { text: string }[] }[];
+  /** Photos are with Gemini and it was busy: the next poll after `nextAt` tries again. */
+  pending?: { files: { uri: string; mimeType: string }[]; names: string[]; correction?: string; tries: number; nextAt: number; lockedUntil: number };
+  ctxSaved?: boolean;
 }
 interface Caller { installationId: string; apiBaseUrl: string; userToken: string | null }
 
@@ -48,14 +51,19 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const loadTask = async (env: Env, id: string) => (await env.TASKS.get<TaskRec>(`task:${id}`, 'json')) ?? null;
 const saveTask = async (env: Env, t: TaskRec) => {
+  const newCtx = !t.ctxSaved;
+  t.ctxSaved = true;
   await env.TASKS.put(`task:${t.id}`, JSON.stringify(t), { expirationTtl: 60 * 60 * 24 * 7 });
-  await env.TASKS.put(`ctx:${t.installationId}:${t.contextId}`, t.id, { expirationTtl: 60 * 60 * 24 * 7 });
+  if (newCtx) await env.TASKS.put(`ctx:${t.installationId}:${t.contextId}`, t.id, { expirationTtl: 60 * 60 * 24 * 7 });
 };
 
 /** One place that changes task state: saves it and, when streaming, sends the event. */
 class Emitter {
-  private first = true;
-  constructor(private env: Env, private rpcId: unknown, private write?: (obj: unknown) => Promise<void>) {}
+  private env: Env;
+  private rpcId: unknown;
+  private write?: (obj: unknown) => Promise<void>;
+  private first: boolean;
+  constructor(env: Env, rpcId: unknown, write?: (obj: unknown) => Promise<void>, first = true) { this.env = env; this.rpcId = rpcId; this.write = write; this.first = first; }
   async status(t: TaskRec, state: State, text: string) {
     t.state = state; t.text = text; t.at = now();
     console.log(`status ${t.id.slice(0, 8)} ${state}: ${text.slice(0, 160)}`);
@@ -120,38 +128,28 @@ async function upload(env: Env, c: Caller, a: Attachment): Promise<{ uri: string
   return { uri: f.uri, mimeType: f.mimeType ?? a.mimeType };
 }
 
-/** Waits before each extra round when every model is busy (Gemini answers 503 or 429 at peak times). */
-const RETRY_WAITS_MS = [3000, 8000, 15000];
+/** A busy Gemini (503 or 429 at peak times) is tried again for about four minutes. */
+const MAX_TRIES = 16;
+const RETRY_MS = 12_000;
+/** A job with no progress for this long was cut off (the platform ended it): say so instead of hanging. */
+const STALE_MS = 120_000;
 
-/**
- * Tries the configured model, then current fallbacks, so a retired model does not break the agent.
- * Busy models are skipped at once and all of them are tried again after a short wait.
- */
-async function inspect(env: Env, files: { uri: string; mimeType: string }[], prompt: string, onBusy: () => Promise<void> = async () => {}): Promise<{ raw: unknown; model: string }> {
-  for (let round = 0; ; round++) {
-    const r = await inspectOnce(env, files, prompt);
-    if ('raw' in r) return r;
-    const wait = RETRY_WAITS_MS[round];
-    if (wait === undefined) throw new Error('Gemini is very busy right now. Nothing was posted. Assign me again in a few minutes.');
-    console.warn(`every Gemini model is busy (${r.busy}); round ${round + 2} in ${wait} ms`);
-    if (round === 0) await onBusy();
-    await new Promise((done) => setTimeout(done, wait));
-  }
-}
-
+/** Tries the configured model, then current fallbacks, so a retired or busy model does not stop the agent. */
 async function inspectOnce(env: Env, files: { uri: string; mimeType: string }[], prompt: string): Promise<{ raw: unknown; model: string } | { busy: string }> {
   let busy = '';
-  const models = [...new Set([env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.5-flash-lite'].filter(Boolean) as string[])];
+  const models = [...new Set([env.GEMINI_MODEL, 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(Boolean) as string[])];
   let last = '';
   for (const model of models) {
     const r = await fetch(`${GEMINI}/v1beta/models/${model}:generateContent`, {
       method: 'POST',
+      signal: AbortSignal.timeout(25_000),
       headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }, ...files.map((f) => ({ file_data: { mime_type: f.mimeType, file_uri: f.uri } }))] }],
         generationConfig: { temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA },
       }),
-    });
+    }).catch((e: unknown) => { console.warn(`Gemini ${model} did not answer: ${e instanceof Error ? e.message : String(e)}`); return null; });
+    if (!r) { busy += `${model}: timeout `; continue; }
     if (r.status === 404 || r.status === 403) { last = `${model}: ${r.status}`; console.warn(`Gemini model ${model} unavailable (${r.status}): ${(await r.text()).slice(0, 200)}`); continue; }
     if (r.status === 429 || r.status >= 500) { busy += `${model}: ${r.status} `; console.warn(`Gemini ${model} busy (${r.status}): ${(await r.text()).slice(0, 160)}`); continue; }
     if (!r.ok) throw new Error(`Gemini answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -207,19 +205,52 @@ async function runInspection(env: Env, c: Caller, t: TaskRec, emit: Emitter, cor
   }
   await emit.status(t, 'TASK_STATE_WORKING', `Found ${photos.length} photo${photos.length > 1 ? 's' : ''}: ${photos.map((p) => p.filename).join(', ')}. Sending them to Gemini…`);
   const names = photos.map((p) => p.filename);
-  let raw: unknown;
-  let model = 'test model';
-  if (env.FAKE_GEMINI === 'true') raw = fakeInspection(names);
-  else {
-    const files = [];
-    for (const p of photos) files.push(await upload(env, c, p));
-    await emit.status(t, 'TASK_STATE_WORKING', 'Inspecting the photos…');
-    ({ raw, model } = await inspect(env, files, inspectionPrompt(issue, names, correction), () => emit.status(t, 'TASK_STATE_WORKING', 'Gemini is busy. Trying again in a few seconds…')));
-  }
+  if (env.FAKE_GEMINI === 'true') { await finishInspection(t, emit, fakeInspection(names), names, 'test model'); return; }
+  const files = [];
+  for (const p of photos) files.push(await upload(env, c, p));
+  t.pending = { files, names, correction, tries: 0, nextAt: 0, lockedUntil: 0 };
+  await emit.status(t, 'TASK_STATE_WORKING', 'Inspecting the photos…');
+  await advance(env, t, emit);
+}
+
+async function finishInspection(t: TaskRec, emit: Emitter, raw: unknown, names: string[], model: string): Promise<void> {
+  const issue = t.source ?? t.issue!;
   const f = toFindings(raw, issue, names, model);
   t.findings = f;
+  delete t.pending;
   await emit.artifact(t, 'Photo findings', findingsMarkdown(f));
   await emit.status(t, 'TASK_STATE_INPUT_REQUIRED', `Here is what I see in the photos on **${issue.key}**. Shall I post it to the ticket as an internal note? Reply **yes** to post, **no** to discard, or tell me what to correct.`);
+}
+
+const due = (t: TaskRec) => t.state === 'TASK_STATE_WORKING' && !!t.pending && Date.now() >= t.pending.nextAt && Date.now() >= t.pending.lockedUntil;
+
+/**
+ * One attempt at reading the photos. A worker cannot wait for minutes, so when Gemini is busy the
+ * job is left in storage, and Jira's own polling for the answer starts the next attempt.
+ */
+async function advance(env: Env, t: TaskRec, emit: Emitter): Promise<void> {
+  const p = t.pending!;
+  p.lockedUntil = Date.now() + 60_000;
+  p.tries++;
+  await saveTask(env, t);
+  try {
+    const r = await inspectOnce(env, p.files, inspectionPrompt(t.source ?? t.issue!, p.names, p.correction));
+    if ('raw' in r) { await finishInspection(t, emit, r.raw, p.names, r.model); return; }
+    console.warn(`Gemini busy, attempt ${p.tries} of ${MAX_TRIES}: ${r.busy}`);
+  } catch (e) {
+    await emit.status(t, 'TASK_STATE_FAILED', `I could not finish the photo inspection: ${e instanceof Error ? e.message : String(e)}`);
+    return;
+  }
+  if (p.tries >= MAX_TRIES) { await emit.status(t, 'TASK_STATE_FAILED', 'Google Gemini stayed too busy to read the photos. Nothing was posted. Assign me again in a few minutes.'); return; }
+  p.nextAt = Date.now() + RETRY_MS;
+  p.lockedUntil = 0;
+  await emit.status(t, 'TASK_STATE_WORKING', 'Gemini is busy right now. I keep trying, this can take a few minutes…');
+}
+
+/** A stored job whose worker was cut off, with nothing left to retry. */
+async function failIfStale(env: Env, t: TaskRec): Promise<void> {
+  if (t.state !== 'TASK_STATE_WORKING' || t.pending || Date.now() - Date.parse(t.at) < STALE_MS) return;
+  await new Emitter(env, null).status(t, 'TASK_STATE_FAILED', 'The photo inspection was interrupted. Nothing was posted. Assign me again to start over.');
 }
 
 async function postFindings(env: Env, c: Caller, t: TaskRec, emit: Emitter, approver: string): Promise<void> {
@@ -313,8 +344,9 @@ function sse(ctx: ExecutionContext, work: (write: (obj: unknown) => Promise<void
   const { readable, writable } = new TransformStream();
   const w = writable.getWriter();
   const enc = new TextEncoder();
-  const write = (obj: unknown) => w.write(enc.encode(`data: ${JSON.stringify(obj)}\n\n`));
-  ctx.waitUntil(work(write).catch((e) => console.error(`stream work failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`)).finally(() => w.close()));
+  // The answer is stored, so a listener that has gone away must not stop the work.
+  const write = (obj: unknown) => w.write(enc.encode(`data: ${JSON.stringify(obj)}\n\n`)).catch(() => undefined);
+  ctx.waitUntil(work(write).catch((e) => console.error(`stream work failed: ${e instanceof Error ? e.stack ?? e.message : String(e)}`)).finally(() => w.close().catch(() => undefined)));
   return new Response(readable, { headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' } });
 }
 
@@ -352,6 +384,8 @@ export default {
       case 'GetTask': {
         const t = params?.id ? await loadTask(env, params.id) : null;
         if (!t || t.installationId !== caller.installationId) return json(rpcError(rpcId, -32001, 'Task not found', 'TASK_NOT_FOUND'));
+        await failIfStale(env, t);
+        if (due(t)) ctx.waitUntil(advance(env, t, new Emitter(env, rpcId)));
         return json(rpcResult(rpcId, taskJson(t)));
       }
       case 'CancelTask': {
@@ -366,7 +400,21 @@ export default {
         const t = params?.id ? await loadTask(env, params.id) : null;
         if (!t || t.installationId !== caller.installationId) return json(rpcError(rpcId, -32001, 'Task not found', 'TASK_NOT_FOUND'));
         if (TERMINAL.includes(t.state)) return json(rpcError(rpcId, -32004, 'Task is already finished', 'UNSUPPORTED_OPERATION'));
-        return sse(ctx, async (write) => { await write(rpcResult(rpcId, { task: taskJson(t) })); });
+        await failIfStale(env, t);
+        if (TERMINAL.includes(t.state)) return json(rpcError(rpcId, -32004, 'Task is already finished', 'UNSUPPORTED_OPERATION'));
+        // Stay connected until something changes: closing at once makes Jira reconnect in a tight loop.
+        return sse(ctx, async (write) => {
+          await write(rpcResult(rpcId, { task: taskJson(t) }));
+          let cur = t;
+          for (let i = 0; i < 12 && cur.state === 'TASK_STATE_WORKING'; i++) {
+            if (due(cur)) { await advance(env, cur, new Emitter(env, rpcId, write, false)); return; }
+            await new Promise((r) => setTimeout(r, 2000));
+            const next = await loadTask(env, cur.id);
+            if (!next) return;
+            if (next.at !== cur.at) { await write(rpcResult(rpcId, { task: taskJson(next) })); if (next.state !== 'TASK_STATE_WORKING') return; }
+            cur = next;
+          }
+        });
       }
       default:
         return json({ jsonrpc: '2.0', id: rpcId, error: { code: -32601, message: 'Method not found' } });
