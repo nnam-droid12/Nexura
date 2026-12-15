@@ -115,6 +115,58 @@ export async function runBootstrap(spec: string): Promise<void> {
     out.selftest = log;
     console.log(`[nexura] selftest: ${JSON.stringify(log)}`);
   }
+  // `KCQ:refresh` re-dates the demo world. `KCQ:importtest` imports the example foundry, checks that
+  // its complaint is analysed from the imported rows, and removes them again. Creates no tickets.
+  if (steps.includes('refresh')) {
+    const { refreshDemoDates } = await import('./quality-demo');
+    out.refresh = (await refreshDemoDates()).loadedAt;
+  }
+  if (steps.includes('importtest')) {
+    const log: Record<string, unknown> = {};
+    const reg = await import('./register');
+    const core = await import('@nexura/core');
+    const { getSettings } = await import('../settings');
+    const { loadWorld } = await import('../db/quality');
+    const { worldConfig } = await import('./escape');
+    try {
+      if (Object.keys((await reg.registerStatus()).imported).length) throw new Error('an imported register is present; not touching it');
+      const files = core.exampleRegisterCsv().map((f) => ({ name: f.name, data: Buffer.from(f.text, 'utf8').toString('base64') }));
+      const bad = await reg.runImport({ files: files.slice(2), save: true, replace: true, dateOrder: 'dmy', by: 'selftest' });
+      log.withoutPartsAndCustomers = { ok: bad.ok, saved: bad.saved, problems: bad.problemCount, first: bad.problems[0] };
+      const t0 = Date.now();
+      const good = await reg.runImport({ files, save: true, replace: true, dateOrder: 'dmy', by: 'selftest' });
+      log.import = { ok: good.ok, saved: good.saved, counts: good.counts, ms: Date.now() - t0 };
+      await reg.runImport({ files, save: true, replace: true, dateOrder: 'dmy', by: 'selftest' });
+      log.afterSecondImport = (await reg.registerStatus()).imported;
+      const world = await loadWorld(worldConfig((await getSettings()).quality));
+      const a = core.analyzeEscape({ id: 'T', text: `${core.EXAMPLE_COMPLAINT.subject}\n${core.EXAMPLE_COMPLAINT.body}`, reportedAt: new Date().toISOString(), now: new Date(), world });
+      log.analysis = { customer: a.escape?.customerId, part: a.escape?.partNo, defect: a.escape?.defect, suspects: a.exposure?.suspects.map((x) => x.lot.lotNo), totals: a.exposure?.totals, lineStop: a.lineStop?.state, actions: a.actions.length };
+      await reg.removeImported('selftest');
+      log.afterRemove = (await reg.registerStatus()).imported;
+    } catch (e) { log.error = e instanceof Error ? e.message : String(e); }
+    out.importtest = log;
+    console.log(`[nexura] importtest: ${JSON.stringify(log)}`);
+  }
+  // `KCQ:workflow` reads the project's workflows (changes nothing) and logs each transition's rules.
+  if (steps.includes('workflow')) {
+    const { default: api, route } = await import('@forge/api');
+    const pr = await api.asApp().requestJira(route`/rest/api/3/project/${project}`, { headers: { Accept: 'application/json' } });
+    const pj = (await pr.json()) as { id?: string; issueTypes?: { id: string; name: string }[] };
+    const r = await api.asApp().requestJira(route`/rest/api/3/workflows`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ projectAndIssueTypes: (pj.issueTypes ?? []).map((t) => ({ projectId: pj.id, issueTypeId: t.id })) }),
+    });
+    const text = await r.text();
+    if (r.status !== 200) console.warn(`[nexura] workflow: ${r.status} ${text.slice(0, 400)}`);
+    else {
+      const j = JSON.parse(text) as { statuses?: { statusReference?: string; name: string; statusCategory?: string }[]; workflows?: { id: string; name: string; transitions?: { id: string; name: string; type: string; toStatusReference?: string; validators?: { ruleKey: string; parameters?: unknown }[] }[] }[] };
+      console.log(`[nexura] workflow types: ${(pj.issueTypes ?? []).map((t) => t.name).join(', ')}`);
+      for (const w of j.workflows ?? []) {
+        const to = (ref?: string) => { const st = j.statuses?.find((x) => x.statusReference === ref); return `${st?.name}/${st?.statusCategory}`; };
+        console.log(`[nexura] workflow "${w.name}": ${(w.transitions ?? []).map((t) => `${t.id} ${t.name} -> ${to(t.toStatusReference)} [${(t.validators ?? []).map((v) => `${v.ruleKey} ${JSON.stringify(v.parameters ?? {}).slice(0, 160)}`).join('; ')}]`).join(' | ')}`);
+      }
+    }
+  }
   // Named tickets: `KCQ:analyse=KCQ-1,analyse=KCQ-11`. Only tickets in the spec's own project.
   for (const step of steps.filter((x) => x.startsWith('analyse='))) {
     const key = step.slice('analyse='.length).toUpperCase();

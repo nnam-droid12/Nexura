@@ -25,22 +25,41 @@ function keyOf(kind: EntityKind, e: unknown): { id: string; ref1?: string; ref2?
   }
 }
 
+/** Rows per INSERT: an import of thousands of rows has to finish inside one resolver call. */
+const BATCH = 50;
+
 export async function upsertEntities(kind: EntityKind, items: unknown[], source: Source): Promise<number> {
   const at = now();
-  for (const e of items) {
-    const k = keyOf(kind, e);
+  for (let i = 0; i < items.length; i += BATCH) {
+    const rows = items.slice(i, i + BATCH);
+    const params = rows.flatMap((e) => {
+      const k = keyOf(kind, e);
+      // An imported shipment can carry several lots, one row each.
+      const id = kind === 'shipment' && source === 'import' ? `${k.id}|${k.ref1}` : k.id;
+      return [kind, id, k.ref1 ?? null, k.ref2 ?? null, k.at ?? null, JSON.stringify(e), source, at];
+    });
     await sql
-      .prepare(`INSERT INTO q_entities (kind, id, ref1, ref2, at, body, source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      .prepare(`INSERT INTO q_entities (kind, id, ref1, ref2, at, body, source, updated_at) VALUES ${rows.map(() => '(?, ?, ?, ?, ?, ?, ?, ?)').join(', ')}
         ON DUPLICATE KEY UPDATE ref1 = VALUES(ref1), ref2 = VALUES(ref2), at = VALUES(at), body = VALUES(body), source = VALUES(source), updated_at = VALUES(updated_at)`)
-      .bindParams(kind, k.id, k.ref1 ?? null, k.ref2 ?? null, k.at ?? null, JSON.stringify(e), source, at)
+      .bindParams(...params)
       .execute();
   }
   return items.length;
 }
 
-export async function listEntities<T>(kind: EntityKind, limit = 20000): Promise<T[]> {
-  const res = await sql.prepare<EntityRow>(`SELECT kind, id, body, source FROM q_entities WHERE kind = ? LIMIT ${lim(limit)}`).bindParams(kind).execute();
+export async function listEntities<T>(kind: EntityKind, limit = 20000, sources?: readonly Source[]): Promise<T[]> {
+  const res = await sql.prepare<EntityRow>(`SELECT kind, id, body, source FROM q_entities WHERE kind = ?${sources ? ` AND source IN (${sources.map(() => '?').join(', ')})` : ''} LIMIT ${lim(limit)}`).bindParams(kind, ...(sources ?? [])).execute();
   return res.rows.map((r) => JSON.parse(r.body) as T);
+}
+
+export async function countEntitiesBySource(source: Source): Promise<Record<string, number>> {
+  const res = await sql.prepare<{ kind: string; n: number }>('SELECT kind, COUNT(*) AS n FROM q_entities WHERE source = ? GROUP BY kind').bindParams(source).execute();
+  return Object.fromEntries(res.rows.map((r) => [r.kind, Number(r.n)]));
+}
+
+/** Rows of a source not written since `before` (what a replacing import leaves behind). */
+export async function deleteStaleEntities(source: Source, before: string): Promise<void> {
+  await sql.prepare('DELETE FROM q_entities WHERE source = ? AND updated_at < ?').bindParams(source, before).execute();
 }
 
 export async function countEntities(): Promise<Record<string, number>> {

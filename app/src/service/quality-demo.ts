@@ -56,6 +56,20 @@ export async function publishDemoPhase(phase: Phase, who: 'user' | 'app' = 'user
   return r;
 }
 
+/** Move the demo's lots, trucks and stock to "as of now". Complaints already analysed stay as they are. */
+export async function refreshDemoDates(): Promise<QualityDemoState> {
+  const st = await qualityDemoState();
+  if (!st) throw new Error('Load the demo world first.');
+  await ensureSchema();
+  const w = demoWorld(new Date());
+  await upsertEntities('lot', w.lots, 'demo');
+  await upsertEntities('shipment', w.shipments, 'demo');
+  await upsertEntities('stock', w.stock, 'demo');
+  const next: QualityDemoState = { ...st, loadedAt: new Date().toISOString() };
+  await kvs.set(KEY, next);
+  return next;
+}
+
 /** Raise the sample complaint as a request in the service project (as the signed-in admin). */
 export async function createSampleComplaint(who: 'user' | 'app' = 'user'): Promise<{ key: string }> {
   const as = () => (who === 'app' ? api.asApp() : api.asUser());
@@ -63,14 +77,7 @@ export async function createSampleComplaint(who: 'user' | 'app' = 'user'): Promi
   if (!st) throw new Error('Load the demo world first.');
   // The demo's trucks, lots and stock are dated relative to when the world was loaded. Re-date them
   // to now, so a sample created days later tells the same story (the truck on the road, a tight line).
-  if (Date.now() - Date.parse(st.loadedAt) > 3_600_000) {
-    const w = demoWorld(new Date());
-    await upsertEntities('lot', w.lots, 'demo');
-    await upsertEntities('shipment', w.shipments, 'demo');
-    await upsertEntities('stock', w.stock, 'demo');
-    st.loadedAt = new Date().toISOString();
-    await kvs.set(KEY, st);
-  }
+  if (Date.now() - Date.parse(st.loadedAt) > 3_600_000) st.loadedAt = (await refreshDemoDates()).loadedAt;
   const desks = await as().requestJira(route`/rest/servicedeskapi/servicedesk?limit=100`, { headers: { Accept: 'application/json' } });
   const desk = ((await desks.json()) as { values?: { id: string; projectKey: string }[] }).values?.find((d) => d.projectKey === st.serviceProject);
   if (!desk) throw new Error(`${st.serviceProject} is not a service project.`);

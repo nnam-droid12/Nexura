@@ -17,3 +17,5 @@ export * from './drafts.js';
 export * from './cost.js';
 export * from './report.js';
 export * from './closure.js';
+export * from './importer.js';
+export * from './example-register.js';

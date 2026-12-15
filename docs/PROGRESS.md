@@ -89,3 +89,13 @@
 3. **Assets lots** (`app/src/service/assets-link.ts`): settings button creates the "Suspect lots" Assets field and adds it to complaint screens; the admin sets its Assets scope once (schema Nexura Quality, objectType = "Production Lot"). Each analysis fills it with the suspect lots → Jira's object graph. Needs scope manage:jira-configuration (10.0.0).
 4. **Portal tracker** (`jiraServiceManagement:portalRequestDetail`, `app/src/service/portal.ts`): customer sees containment steps, sort progress, 8D deadlines and when good parts reach their line; only their own facts, never costs or other customers.
 5. **Living 8D page** (`packages/core/src/quality/report.ts`, `app/src/service/report.ts`): Confluence added as optional product (11.0.0, installed on Confluence in dev). First publish as the engineer; Nexura rewrites it on analysis, milestones, 8D edits and approvals; remote link on the complaint. Caveat: Marketplace multi-product listings must be paid.
+
+## 2026-12-15: Own register import, demo date refresh
+
+- **Register import** (`packages/core/src/quality/importer.ts`, `app/src/service/register.ts`, Settings > Your register): customers, parts, lots, shipments and stock from CSV (comma, semicolon or tab). Files are recognised by headings (common ERP names accepted); all rows are checked and nothing is saved while any is wrong. Source `import` sits beside `demo`. Limit: 3,000 rows / 330 KB per import. Imported data is not published to Assets yet (that button publishes the demo world).
+- Example files: Brightwell Castings (fictional foundry), `exampleRegisterCsv()`; write them to disk with `node scripts/demo/make-register.mjs <folder>`.
+- One shipment can carry several suspect lots: one intercept task per ASN, naming every lot.
+- **Refresh demo dates** button; an emailed complaint does not re-date the demo, so press it first. Skip ahead only works for demo customers.
+- Bootstrap steps: `refresh`, `importtest` (verified live on 13.10.0), `workflow` (read-only list of transitions and validators).
+- KCQ has no 8D gate on any transition (checked 2026-12-15). Add it in the workflow editor, then re-run `KCQ:workflow`.
+- 63 core tests.

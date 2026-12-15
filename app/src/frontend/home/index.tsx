@@ -3,6 +3,7 @@ import ForgeReconciler, { Box, Button, Heading, Inline, Label, SectionMessage, S
 import { view } from '@forge/bridge';
 import { call } from '../shared/ui';
 import { Escapes, QualityDemoCard } from './quality';
+import { RegisterImportCard } from './register';
 
 interface Quality { projects: string[]; actionsProject: string; taskType: string; createTasks: boolean; timeZone: string; holidays: string[]; windowHours: number; inspectionSpace: string; supplierName: string; sortCrewHours: number; sortRatePerHour: number; transitHours: number; productionHours: number; currency: string; sortCostPerHour: number; premiumFreight: number }
 const val = (e: { target: { value?: unknown } }) => String(e.target.value ?? '');
@@ -28,6 +29,7 @@ function SettingsTab() {
   };
   return (
     <Stack space="space.300">
+      <RegisterImportCard />
       <QualityDemoCard />
       {msg && <SectionMessage appearance={msg.ok ? 'success' : 'error'}><Text>{msg.text}</Text></SectionMessage>}
       {!q ? <Spinner label="Loading settings" /> : (

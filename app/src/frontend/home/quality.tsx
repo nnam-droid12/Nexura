@@ -159,16 +159,18 @@ export function QualityDemoCard() {
       ) : (
         <Stack space="space.100">
           <Text>Loaded {new Date(state.loadedAt).toLocaleString()} · complaints watched in <Strong>{state.serviceProject}</Strong> · register: {state.counts.part ?? 0} parts, {state.counts.lot ?? 0} lots, {state.counts.shipment ?? 0} shipments, {state.counts.customer ?? 0} customers.</Text>
+          {Date.now() - Date.parse(state.loadedAt) > 12 * 3_600_000 && <SectionMessage appearance="warning"><Text>The demo's trucks and lots are dated from when it was loaded. Press "Refresh demo dates" before you email a complaint, or the line-stop countdown will use trucks that have already arrived.</Text></SectionMessage>}
           {assets && 'objects' in assets && <Text>Assets: <Strong>{assets.objects}</Strong> objects in schema {assets.schemaKey}. <Link href={assets.schemaUrlPath} openNewTab>Open in Assets</Link>{assets.problems.length ? ` · ${assets.problems.length} problems: ${assets.problems.slice(0, 2).join(' | ')}` : ''}</Text>}
           {assets && 'error' in assets && <SectionMessage appearance="warning"><Text>Assets: {assets.error}</Text></SectionMessage>}
           <Text>To run the story: send the complaint below by email to the service project's email address (or use the button). Within seconds Nexura posts the escape brief, creates containment tasks and starts Halden's clocks.</Text>
           <Box xcss={xcss({ backgroundColor: 'color.background.neutral', padding: 'space.100', borderRadius: 'radius.small' })}>
             <Text><Strong>Subject:</Strong> URGENT: cracked rear seat brackets HM-55102-A, Sunderland Assembly</Text>
-            <Text>This morning at Sunderland Assembly our operators found 40 cracked brackets on part HM-55102-A during seat installation. The label on the affected boxes shows lot L2611. The cracks are at the bend radius next to the mounting hole. Photos attached. This is a safety-related part. We need containment confirmed within 24 hours, otherwise we will move you to controlled shipping.</Text>
+            <Text>This morning at Sunderland Assembly our operators found 40 cracked brackets on part HM-55102-A during seat installation. The label on the affected boxes shows lot L2611. The cracks are at the bend radius next to the mounting hole. We have quarantined the boxes. That leaves us about one shift of good stock of this bracket, and our line uses 1,200 per day. This is a safety-related part. We need containment confirmed within 24 hours, otherwise we will move you to controlled shipping.</Text>
           </Box>
           <ButtonGroup>
             <Button appearance="primary" isDisabled={!!busy || !phases.length} onClick={publish}>{busy?.startsWith('assets') ? `Publishing ${busy.split(':')[1] ?? ''}…` : 'Publish register to Assets'}</Button>
             <Button isDisabled={!!busy} onClick={() => run('sample', async () => { const r = await call<{ key: string }>('qdemo.sample'); setState({ ...state, sampleKey: r.key }); return `Created ${r.key}. Open it: the escape brief appears in a few seconds.`; })}>Create the sample complaint</Button>
+            <Button isDisabled={!!busy} onClick={() => run('refresh', async () => { const r = await call<{ state: QDemoState }>('qdemo.refresh'); setState(r.state); return 'Demo dates refreshed: lots, trucks and stock are now dated from this moment. New complaints use them; earlier ones keep their own clocks.'; })}>Refresh demo dates</Button>
             <Button appearance="subtle" isDisabled={!!busy} onClick={() => run('remove', async () => { const r = await call<{ escapes: number }>('qdemo.remove'); setState(null); return `Removed the demo register and ${r.escapes} demo escapes. Assets objects and Jira requests are left in place.`; })}>Remove demo register</Button>
           </ButtonGroup>
           {state.sampleKey && <Text>Sample complaint: <Link href={`/browse/${state.sampleKey}`} openNewTab>{state.sampleKey}</Link></Text>}

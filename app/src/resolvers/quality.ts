@@ -1,10 +1,11 @@
 /** Quality-escape resolvers: the panel, the Escapes home tab, the demo world and Assets publishing. */
 import api, { route } from '@forge/api';
 import type Resolver from '@forge/resolver';
-import { DEFECT_LABEL, money, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
+import { DEFECT_LABEL, exampleRegisterCsv, money, escapeClocks, fmtInstant, formatDuration, reasonText, type EscapeAnalysis, type QualityWorld } from '@nexura/core';
 import { listEscapes, loadWorld, purgeAll, type EscapeRecord } from '../db/quality';
-import { analyseComplaint, currentAnalysis, inspectPhotos, markMilestone, skipAhead, worldConfig } from '../service/escape';
-import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, removeQualityDemo, serviceProjects } from '../service/quality-demo';
+import { analyseComplaint, currentAnalysis, inspectPhotos, isDemoCustomer, markMilestone, skipAhead, worldConfig } from '../service/escape';
+import { createSampleComplaint, loadQualityDemo, publishDemoPhase, qualityDemoState, refreshDemoDates, removeQualityDemo, serviceProjects } from '../service/quality-demo';
+import { registerStatus, removeImported, runImport, type UploadedFile } from '../service/register';
 import { PHASES, type Phase } from '../service/assets-sync';
 import { ensureSchema } from '../service/schema-guard';
 import { gateFor, save8D } from '../service/eightd';
@@ -126,7 +127,7 @@ export function registerQuality(resolver: Resolver): void {
     const cur = await currentAnalysis(issueKey);
     if (!cur) return { escape: null };
     const statuses = await taskStatuses(cur.record.tasks.map((t) => t.key));
-    return { escape: escapeView(cur.record, cur.analysis, cur.world, statuses), demo: { canSkip: !!(await qualityDemoState()), skippedHours: cur.record.skippedHours ?? 0 } };
+    return { escape: escapeView(cur.record, cur.analysis, cur.world, statuses), demo: { canSkip: !!(await qualityDemoState()) && await isDemoCustomer(cur.record.escape.customerId), skippedHours: cur.record.skippedHours ?? 0 } };
   });
 
   resolver.define('escape.skip', async ({ payload, context }: Req<{ issueKey?: string; hours: number }>) => {
@@ -299,6 +300,15 @@ export function registerQuality(resolver: Resolver): void {
     if (!PHASES.includes(payload.phase)) throw new Error('Unknown phase.');
     return publishDemoPhase(payload.phase);
   });
+  resolver.define('qdemo.refresh', async () => { await assertAdmin(); return { state: await refreshDemoDates() }; });
+  // ---------------- the supplier's own register ----------------
+  resolver.define('register.status', async () => registerStatus());
+  resolver.define('register.import', async ({ payload, context }: Req<{ files?: UploadedFile[]; example?: boolean; save?: boolean; replace?: boolean; dateOrder?: string }>) => {
+    await assertAdmin();
+    const files = payload.example ? exampleRegisterCsv() : (Array.isArray(payload.files) ? payload.files : []);
+    return runImport({ files, save: payload.save === true, replace: payload.replace !== false, dateOrder: payload.dateOrder === 'mdy' ? 'mdy' : 'dmy', by: context.accountId ?? 'user' });
+  });
+  resolver.define('register.remove', async ({ context }: Req<Record<string, never>>) => { await assertAdmin(); await removeImported(context.accountId ?? 'user'); return { ok: true }; });
   resolver.define('qdemo.sample', async () => { await assertAdmin(); return createSampleComplaint(); });
   resolver.define('qdemo.remove', async () => { await assertAdmin(); return removeQualityDemo(); });
 }

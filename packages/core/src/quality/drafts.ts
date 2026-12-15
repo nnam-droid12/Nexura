@@ -93,12 +93,14 @@ export function containmentDraft(action: Pick<ActionItem, 'kind' | 'key' | 'titl
         onApprove: 'Issued on the task as the instruction, and the task is closed.',
       };
     case 'intercept': {
-      const s = ex?.inTransit.find((x) => action.key === `intercept:${x.asn}`);
+      const on = ex?.inTransit.filter((x) => action.key === `intercept:${x.asn}`) ?? [];
+      const s = on[0];
+      const load = on.map((x) => `${n(x.qty)} pcs of lot ${x.lotNo} (${w.lots.find((l) => l.lotNo === x.lotNo)?.partNo ?? partText})`);
       return {
         to: 'Logistics / carrier', channel: 'internal',
         subject: `Hold shipment ${s?.asn ?? ''}`.trim(),
         body: [
-          s ? `Please stop shipment ${s.asn}: ${n(s.qty)} pcs of ${partText}, lot ${s.lotNo}, on its way to ${s.plant}${s.eta ? ` (ETA ${fmtInstant(s.eta, tz)})` : ''}.` : action.detail,
+          s ? `Please stop shipment ${s.asn}: ${list(load)}, on its way to ${s.plant}${s.eta ? ` (ETA ${fmtInstant(s.eta, tz)})` : ''}.` : action.detail,
           'Hold it at the nearest depot or bring it back to us. Do not deliver it to the customer.',
           'If it has already been delivered, tell us at once so the boxes are added to the sort at the plant.',
         ],

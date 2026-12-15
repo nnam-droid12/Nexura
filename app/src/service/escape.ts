@@ -495,6 +495,12 @@ export async function onComplaintResolved(issueKey: string): Promise<{ status: s
   return { status: sent ? 'sent' : 'manual' };
 }
 
+/** Is this one of the demo world's customers (and not a real, imported one)? */
+export async function isDemoCustomer(customerId: string): Promise<boolean> {
+  const { listEntities } = await import('../db/quality');
+  return (await listEntities<{ id: string }>('customer', 1000, ['demo'])).some((c) => c.id === customerId);
+}
+
 /**
  * Demo time travel for judges and videos: move a demo escape `hours` into the past, as if that
  * much time had passed. Clocks, the line-stop countdown and the cost move on; the clock check runs
@@ -507,6 +513,7 @@ export async function skipAhead(issueKey: string, hours: number, by: string): Pr
   await ensureSchema();
   const rec = await getEscapeByIssue(issueKey);
   if (!rec) throw new Error('This request is not a tracked quality escape.');
+  if (!(await isDemoCustomer(rec.escape.customerId))) throw new Error('Skip ahead only works on complaints from the demo customers.');
   const back = (iso?: string) => (iso ? new Date(Date.parse(iso) - hours * 3_600_000).toISOString() : iso);
   rec.escape = { ...rec.escape, reportedAt: back(rec.escape.reportedAt)!, containedAt: back(rec.escape.containedAt), interimAt: back(rec.escape.interimAt), closedAt: back(rec.escape.closedAt) };
   rec.replies = rec.replies?.map((r) => ({ ...r, at: back(r.at)! }));

@@ -15,6 +15,8 @@ A carmaker emails: *"40 cracked brackets, lot L2611, about one shift of good sto
 - **Close gate.** A workflow validator that blocks closing until the 8D is complete.
 - **Portal tracker.** The customer sees their containment progress and when good parts arrive, and nothing else.
 
+- **Your own data.** Import customers, parts, lots, shipments and stock from ERP or Excel CSV exports. Files are recognised by their headings, every row is checked, and nothing is saved until all rows are right.
+
 Every number comes from tested, deterministic code. The Rovo agent explains, drafts and acts on those facts; code rejects any figure it invents.
 
 ## Try it
@@ -22,8 +24,10 @@ Every number comes from tested, deterministic code. The Rovo agent explains, dra
 1. **[Install Nexura on your Jira site](https://developer.atlassian.com/console/install/ca4be5b9-3225-4f7e-8956-84e364a814dc?signature=AYABeJNpn%2BIJHVvDIWl1Mm9lUbsAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBmhjzwqert7E5Jb4Jq%2FCG8QAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDM%2F02RvdD6fHjq5MNAIBEIA79h%2FVZ3sf1tCSLnbJMtEIHMPQ0mxmvXK2t8aon%2FPQOP7qRmi7YT2j3Zo2zrPQ883c2d6RgfQsuM0pvBQAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgG8mdWEnN2oyeNJxiXF3zUaAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMm6BbXwwGva9bMBzXAgEQgDtr5aApzbc5ypbyOtyw2NdAuDxZYy17Lw6TVjCpGu0xfylNndzeT7rZSPBFq0X4Luy8RSzFXvuFgCRFsgAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAfcBleGd9Nrj66QhqUKENx0AAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAw6Iw7k32pSOayb5YUCARCAO%2BWf%2BPuJK%2BuioE1VS9%2BZJJ9FR%2F90shq9%2BZOKtNS1d263GtrsgUK0AqF%2FiyFWTe7qygbYEZ%2BLElNvc1%2FHAgAAAAAMAAAQAAAAAAAAAAAAAAAAAFzgKoZxJDWzdRVE7a5ao%2Fv%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADKnYtUK95Ix21uEMfDFtZj1b2CHjGIYqp1mrYAfqcAVKoeYbbzEolEIvQP4LnrqFtIdSo2tSyXg%2B4Rhg5gIOPZI3NY%3D&product=jira)** (site admin required). The link installs the production version, which may be older than this code.
 2. Open **Apps > Nexura > Settings > Quality demo**. Choose a service space, then click **Load the Kelbrook world** and **Create the sample complaint**. Kelbrook Pressings, Halden Motor Works and Arkvale Trucks are fictional.
 3. Open the sample complaint. The **Nexura Quality** panel shows everything above within a few seconds. Use **Skip ahead 2 h / 4 h** (demo only) to watch the clocks, countdown and cost move on.
-4. **Assignable agent:** in Rovo Studio, turn on the **Work items** surface for the *Nexura Quality Agent*. Set a containment task space (an ordinary, non-service space) in Nexura settings. Then assign a containment task to the agent and approve its draft.
-5. **MCP:** Nexura's Rovo actions are also MCP tools. A site admin turns on **"Expose tools to MCP-compatible apps"** in Atlassian Administration, under Rovo settings.
+4. **Your own register:** in **Settings > Your register**, click **Try the example files** (a fictional foundry, nothing like the demo) or add your own CSV files, then **Import**.
+5. **Close gate:** edit the workflow of the complaint's request type and add the validator **Nexura 8D closure gate** to the transition that resolves it.
+6. **Assignable agent:** in Rovo Studio, turn on the **Work items** surface for the *Nexura Quality Agent*. Set a containment task space (an ordinary, non-service space) in Nexura settings. Then assign a containment task to the agent and approve its draft.
+7. **MCP:** Nexura's Rovo actions are also MCP tools. A site admin turns on **"Expose tools to MCP-compatible apps"** in Atlassian Administration, under Rovo settings.
 
 ## Built on Atlassian
 

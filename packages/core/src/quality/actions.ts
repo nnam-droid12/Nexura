@@ -55,10 +55,15 @@ export function immediateActions(args: {
     });
   }
 
-  for (const s of ex.inTransit) {
+  // One truck can carry several suspect lots: one task per shipment, naming them all.
+  for (const asn of new Set(ex.inTransit.map((x) => x.asn))) {
+    const on = ex.inTransit.filter((x) => x.asn === asn);
+    const s = on[0]!;
+    const qty = on.reduce((a, x) => a + x.qty, 0);
+    const lotNos = [...new Set(on.map((x) => x.lotNo))];
     out.push({
-      kind: 'intercept', key: `intercept:${s.asn}`, qty: s.qty, location: `${cname(s.customerId)} ${s.plant}`,
-      title: `Intercept shipment ${s.asn}: ${n(s.qty)} pcs of lot ${s.lotNo} in transit to ${cname(s.customerId)} ${s.plant}`,
+      kind: 'intercept', key: `intercept:${asn}`, qty, location: `${cname(s.customerId)} ${s.plant}`,
+      title: `Intercept shipment ${asn}: ${n(qty)} pcs of lot${lotNos.length > 1 ? 's' : ''} ${lotNos.join(', ')} in transit to ${cname(s.customerId)} ${s.plant}`,
       detail: `Contact the carrier to hold or return${s.eta ? `; ETA ${s.eta.slice(0, 16).replace('T', ' ')}` : ''}. If it cannot be stopped, add it to the sort at the plant.`,
       dueAt: containDue,
     });
