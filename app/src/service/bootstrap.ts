@@ -188,6 +188,28 @@ export async function runBootstrap(spec: string): Promise<void> {
     out.acktest = log;
     console.log(`[nexura] acktest: ${JSON.stringify(log)}`);
   }
+  // `KCQ:cleanup=KCQ-31` deletes a self-test complaint and the containment tasks Nexura made for it.
+  // Checked twice: the complaint must be reported by this app, and each task must carry its label.
+  for (const step of steps.filter((x) => x.startsWith('cleanup='))) {
+    const key = step.slice('cleanup='.length).toUpperCase();
+    const { default: api, route } = await import('@forge/api');
+    const J = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    const me = ((await (await api.asApp().requestJira(route`/rest/api/3/myself`, { headers: J })).json()) as { accountId?: string }).accountId;
+    const ir = await api.asApp().requestJira(route`/rest/api/3/issue/${key}?fields=reporter,creator,summary`, { headers: J });
+    const f = ir.status === 200 ? ((await ir.json()) as { fields?: { summary?: string; reporter?: { accountId?: string }; creator?: { accountId?: string } } }).fields : undefined;
+    if (!key.startsWith(`${project}-`) || !f || !me || (f.creator?.accountId !== me && f.reporter?.accountId !== me)) {
+      out[step] = { skipped: `not created by Nexura (status ${ir.status})`, summary: f?.summary };
+    } else {
+      const label = `nexura-escape-${key.toLowerCase()}`;
+      const sr = await api.asApp().requestJira(route`/rest/api/3/search/jql`, { method: 'POST', headers: J, body: JSON.stringify({ jql: `labels = "${label}"`, fields: ['summary', 'labels'], maxResults: 100 }) });
+      const tasks = (((await sr.json()) as { issues?: { key: string; fields: { labels?: string[] } }[] }).issues ?? []).filter((i) => i.fields.labels?.includes(label) && i.fields.labels.includes('nexura-containment'));
+      const removed: string[] = [];
+      for (const k of [...tasks.map((t) => t.key), key]) removed.push(`${k}:${(await api.asApp().requestJira(route`/rest/api/3/issue/${k}?deleteSubtasks=true`, { method: 'DELETE' })).status}`);
+      const { deleteEscapes } = await import('../db/quality');
+      out[step] = { removed, records: await deleteEscapes({ issueKeys: [key] }) };
+    }
+    console.log(`[nexura] ${step}: ${JSON.stringify(out[step])}`);
+  }
   // `KCQ:workflow` reads the project's workflows (changes nothing) and logs each transition's rules.
   if (steps.includes('workflow')) {
     const { default: api, route } = await import('@forge/api');
