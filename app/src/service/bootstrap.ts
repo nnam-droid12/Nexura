@@ -147,6 +147,47 @@ export async function runBootstrap(spec: string): Promise<void> {
     out.importtest = log;
     console.log(`[nexura] importtest: ${JSON.stringify(log)}`);
   }
+  // `KCQ:acktest`: the customer reply is a task the agent can draft. Deletes only what it created.
+  if (steps.includes('acktest')) {
+    const log: Record<string, unknown> = {};
+    const { default: api, route } = await import('@forge/api');
+    const prev = await qualityDemoState();
+    const made: string[] = [];
+    try {
+      const { key } = await createSampleComplaint('app');
+      made.push(key);
+      await analyseComplaint(key, { force: true });
+      const { getEscapeByIssue } = await import('../db/quality');
+      const rec = await getEscapeByIssue(key);
+      made.push(...(rec?.tasks ?? []).map((t) => t.key));
+      const ack = rec?.tasks.find((t) => t.actionKey.startsWith('ack:'));
+      log.tasks = rec?.tasks.length;
+      log.ack = ack;
+      if (ack) {
+        const { submitDraft, crewTaskView } = await import('./crew');
+        const bad = await submitDraft(ack.key, 'agent', 'We will replace 99,999 parts tomorrow.');
+        log.inventedFigureRejected = !bad.ok;
+        const r = await submitDraft(ack.key, 'agent');
+        log.draft = r.ok ? { to: r.draft.to, channel: r.draft.channel, subject: r.draft.subject, body: r.draft.body } : r;
+        log.panel = (await crewTaskView(ack.key))?.draft?.state;
+        const st = await api.asApp().requestJira(route`/rest/api/3/issue/${ack.key}?fields=status,labels`, { headers: { Accept: 'application/json' } });
+        const f = ((await st.json()) as { fields?: { status?: { name?: string }; labels?: string[] } }).fields;
+        log.taskStatus = f?.status?.name; log.labels = f?.labels;
+      }
+    } catch (e) { log.error = e instanceof Error ? e.message : String(e); }
+    const removed: string[] = [];
+    for (const k of made.reverse()) {
+      const d = await api.asApp().requestJira(route`/rest/api/3/issue/${k}?deleteSubtasks=true`, { method: 'DELETE' });
+      removed.push(`${k}:${d.status}`);
+    }
+    const { deleteEscapes } = await import('../db/quality');
+    if (made.length) await deleteEscapes({ issueKeys: made });
+    const cur = await qualityDemoState();
+    if (cur) await kvs.set('nexura:quality-demo', { ...cur, sampleKey: prev?.sampleKey });
+    log.removed = removed;
+    out.acktest = log;
+    console.log(`[nexura] acktest: ${JSON.stringify(log)}`);
+  }
   // `KCQ:workflow` reads the project's workflows (changes nothing) and logs each transition's rules.
   if (steps.includes('workflow')) {
     const { default: api, route } = await import('@forge/api');

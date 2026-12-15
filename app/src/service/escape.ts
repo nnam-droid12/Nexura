@@ -186,7 +186,7 @@ export async function analyseComplaint(issueKey: string, opts: { force?: boolean
     const target = q.actionsProject || facts.projectKey;
     const have = new Set(record.tasks.map((t) => t.actionKey));
     for (const x of analysis.actions) {
-      if (have.has(x.key) || x.key.startsWith('ack:')) continue;
+      if (have.has(x.key)) continue;
       const key = await createTask(target, q.taskType, issueKey, x, q.timeZone);
       if (key) record.tasks.push({ key, actionKey: x.key, title: x.title, kind: x.kind } satisfies EscapeTask);
     }
