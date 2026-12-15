@@ -46,13 +46,15 @@ export function Tile({ label, value, danger }: { label: string; value: string | 
 const LINE_APPEARANCE: Record<string, 'error' | 'warning' | 'success' | 'information'> = { stopped: 'error', miss: 'error', tight: 'warning', safe: 'success', unknown: 'information' };
 const LINE_WORD: Record<string, string> = { stopped: 'Line stopped', miss: 'Line will stop', tight: 'Tight', safe: 'Covered', unknown: 'Needs stock figures' };
 
+const SHORT_OPTION: Record<string, string> = { clean_shipment: 'Clean truck on the road', sort: 'Sort crew', clean_stock: 'Our clean stock', new_production: 'New parts' };
+
 /** When the customer's line runs out of good parts, and which supply gets there first. */
 export function LineStop({ l }: { l: NonNullable<EscapeViewModel['lineStop']> }) {
   if (l.state === 'unknown') {
     return (
       <SectionMessage appearance="information" title="Line-stop countdown">
         <Text>{l.headline} Ask: {l.question}</Text>
-        <Text size="small">The customer containment reply asks this. When the customer answers by email, Nexura reads the figures and starts the countdown by itself.</Text>
+        <Text size="small">The customer containment reply asks this. When the customer answers, by email or on their portal, Nexura reads the figures and starts the countdown by itself.</Text>
       </SectionMessage>
     );
   }
@@ -65,16 +67,16 @@ export function LineStop({ l }: { l: NonNullable<EscapeViewModel['lineStop']> })
         </Inline>
         {l.runoutHours !== null && (
           <HorizontalBarChart
-            title="Good parts vs. the customer's stock (hours from now)"
-            subtitle="Any bar longer than the stock bar arrives after their line stops"
+            title="Who gets there first? (hours from now)"
+            subtitle="A bar longer than the customer's stock arrives after their line stops"
             data={[
-              { label: `${l.plant}: good stock runs out`, hours: l.runoutHours, status: 'Their stock' },
-              ...l.options.map((o) => ({ label: o.label, hours: o.hours, status: o.inTime ? 'In time' : 'Too late' })),
+              { label: 'Their good stock lasts', hours: l.runoutHours, status: 'Their stock' },
+              ...l.options.map((o) => ({ label: SHORT_OPTION[o.key] ?? o.label, hours: o.hours, status: o.inTime ? 'In time' : 'Too late' })),
             ]}
-            xAccessor="hours"
-            yAccessor="label"
+            xAccessor="label"
+            yAccessor="hours"
             colorAccessor="status"
-            height={220}
+            height={260}
             hideMenu
           />
         )}
