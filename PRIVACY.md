@@ -1,6 +1,6 @@
 # Nexura privacy policy
 
-_Last updated: 3 December 2026_
+_Last updated: 16 December 2026_
 
 Nexura is an Atlassian Forge app that helps automotive suppliers handle customer quality complaints in Jira Service Management.
 
@@ -15,7 +15,9 @@ Nexura is an Atlassian Forge app that helps automotive suppliers handle customer
 - An activity log, with the Atlassian account ID of the person who recorded a milestone or an 8D change.
 
 ## What Nexura writes into Jira
-Internal notes on complaints (not visible to customers), containment tasks, links, and status changes on complaints. It does not send messages to customers.
+- Internal notes on complaints (not visible to customers), containment tasks, links, and status changes on complaints.
+- Replies to the customer on their own complaint, in two cases only: when a person approves a drafted reply, and when a person closes a complaint whose 8D report is complete (the closure letter). Jira Service Management may also email these replies to the customer.
+- A read-only containment page on the customer's own request in the customer portal.
 
 ## Access
 The ticket panel and the Rovo actions about a ticket check that you can see that ticket. Register data and the escapes list on the Nexura page are visible to everyone who can open Nexura.

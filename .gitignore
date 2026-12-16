@@ -31,3 +31,6 @@ Thumbs.db
 app/static/graph/main.js
 .wrangler/
 .dev.vars
+
+# copy used to deploy the Marketplace registration
+.marketplace-app/
