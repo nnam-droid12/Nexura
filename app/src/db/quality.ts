@@ -81,6 +81,7 @@ export interface EscapeRecord {
   escape: QEscape;
   stage: EscapeStage;
   text: string;
+  /** Only the domain, as `@example.com`: the person's address is not kept. */
   reporterEmail?: string;
   overrides?: { customerId?: string; partNo?: string; lotNos?: string[]; defectQty?: number; plant?: string };
   tasks: EscapeTask[];
@@ -109,6 +110,11 @@ export async function saveEscape(r: EscapeRecord, nextDueAt: string | null): Pro
       ON DUPLICATE KEY UPDATE customer_id = VALUES(customer_id), part_no = VALUES(part_no), defect = VALUES(defect), stage = VALUES(stage), next_due_at = VALUES(next_due_at), body = VALUES(body), updated_at = VALUES(updated_at)`)
     .bindParams(e.id, e.issueKey ?? e.id, e.customerId || null, e.partNo || null, e.defect, e.reportedAt, r.stage, nextDueAt, JSON.stringify(r), now())
     .execute();
+}
+
+/** Rewrite the stored record only; its deadline and stage columns stay as they are. */
+export async function rewriteEscape(r: EscapeRecord): Promise<void> {
+  await sql.prepare('UPDATE q_escapes SET body = ? WHERE id = ?').bindParams(JSON.stringify(r), r.escape.id).execute();
 }
 
 export async function getEscapeByIssue(issueKey: string): Promise<EscapeRecord | null> {

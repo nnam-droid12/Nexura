@@ -10,9 +10,10 @@ Nexura is an Atlassian Forge app that helps automotive suppliers handle customer
 - The analysis uses fixed rules, not AI. Label photos are read inside the Forge function and the photos themselves are not stored by Nexura. The optional Rovo agent runs on Atlassian's Rovo.
 
 ## What Nexura stores
-- For each complaint: the request's summary and description text, the reporter's email address when Jira provides it, the facts found (part, lots, quantity, defect), barcode values read from label photos, deadlines, containment task keys and the 8D record you enter.
+- For each complaint: the request's summary and description text, the domain of the reporter's email address (not the address itself), the facts found (part, lots, quantity, defect), barcode values read from label photos, deadlines, containment task keys and the 8D record you enter.
 - The traceability register: parts, lots, shipments, stock, and customers with their requirements and email domains.
 - An activity log, with the Atlassian account ID of the person who recorded a milestone or an 8D change.
+- For an approved draft, the name and Atlassian account ID of the person who approved it.
 
 ## What Nexura writes into Jira
 - Internal notes on complaints (not visible to customers), containment tasks, links, and status changes on complaints.
@@ -25,7 +26,7 @@ The ticket panel and the Rovo actions about a ticket check that you can see that
 ## Deletion
 - Jira administrators can delete all Nexura data in **Nexura > Settings > Delete all Nexura data**.
 - Uninstalling the app removes its storage under Atlassian's Forge data retention rules.
-- When Atlassian reports an account as closed, Nexura removes that account ID.
+- When Atlassian reports an account as closed, Nexura removes that account ID and the name kept with it.
 
 ## Contact
 See the support contact on the app's installation page or Marketplace listing.

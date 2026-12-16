@@ -14,9 +14,10 @@ a{color:#B23F06}h1{font-size:38px;line-height:1.15;letter-spacing:-.02em;margin:
 </ul>
 <h2>What Nexura stores</h2>
 <ul>
-<li>For each complaint: the request's summary and description text, the reporter's email address when Jira provides it, the facts found (part, lots, quantity, defect), barcode values read from label photos, deadlines, containment task keys and the 8D record you enter.</li>
+<li>For each complaint: the request's summary and description text, the domain of the reporter's email address (not the address itself), the facts found (part, lots, quantity, defect), barcode values read from label photos, deadlines, containment task keys and the 8D record you enter.</li>
 <li>The traceability register: parts, lots, shipments, stock, and customers with their requirements and email domains.</li>
 <li>An activity log, with the Atlassian account ID of the person who recorded a milestone or an 8D change.</li>
+<li>For an approved draft, the name and Atlassian account ID of the person who approved it.</li>
 </ul>
 <h2>What Nexura writes into Jira</h2>
 <ul>
@@ -30,7 +31,7 @@ a{color:#B23F06}h1{font-size:38px;line-height:1.15;letter-spacing:-.02em;margin:
 <ul>
 <li>Jira administrators can delete all Nexura data in <strong>Nexura &gt; Settings &gt; Delete all Nexura data</strong>.</li>
 <li>Uninstalling the app removes its storage under Atlassian's Forge data retention rules.</li>
-<li>When Atlassian reports an account as closed, Nexura removes that account ID.</li>
+<li>When Atlassian reports an account as closed, Nexura removes that account ID and the name kept with it.</li>
 </ul>
 <h2>Contact</h2>
 <p>See the support contact on the app's installation page or Marketplace listing.</p>

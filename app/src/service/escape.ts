@@ -43,6 +43,9 @@ interface IssueFacts {
   reporterName?: string;
 }
 
+/** `someone@halden.example` becomes `@halden.example`. */
+export const domainOnly = (email?: string) => (email?.includes('@') ? `@${email.split('@').pop()!.toLowerCase()}` : undefined);
+
 async function issueFacts(issueKey: string): Promise<IssueFacts | null> {
   const res = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?fields=summary,description,created,project,reporter`, { headers: { Accept: 'application/json' } });
   if (res.status !== 200) return null;
@@ -53,6 +56,8 @@ async function issueFacts(issueKey: string): Promise<IssueFacts | null> {
     const r = await api.asApp().requestJira(route`/rest/servicedeskapi/request/${issueKey}`, { headers: { Accept: 'application/json' } });
     if (r.status === 200) reporterEmail = ((await r.json()) as { reporter?: { emailAddress?: string } }).reporter?.emailAddress;
   }
+  // Only the domain is needed (it identifies the customer), so the person's address is never stored.
+  reporterEmail = domainOnly(reporterEmail);
   const summary = j.fields.summary ?? '';
   return {
     key: j.key, projectKey: j.fields.project?.key ?? '', summary,

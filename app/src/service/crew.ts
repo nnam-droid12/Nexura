@@ -31,11 +31,15 @@ export interface StoredDraft extends StepDraft {
   draftedAt: string;
   state: 'pending' | 'sent';
   approvedBy?: string;
+  /** Their account, so the name can be refreshed or erased when Atlassian reports a change. */
+  approvedById?: string;
   approvedAt?: string;
 }
 
 const draftKey = (taskKey: string) => `nexura:draft:${taskKey}`;
 export const getDraft = async (taskKey: string) => ((await kvs.get(draftKey(taskKey))) as StoredDraft | undefined) ?? null;
+
+export const saveDraft = (d: StoredDraft) => kvs.set(draftKey(d.taskKey), d);
 
 /** The escape and action a containment task belongs to. */
 export async function taskContext(taskKey: string) {
@@ -149,8 +153,8 @@ export async function approveDraft(taskKey: string, accountId: string | undefine
   });
   await api.asApp().requestJira(route`/rest/api/3/issue/${taskKey}`, { method: 'PUT', headers: JSON_HEADERS, body: JSON.stringify({ update: { labels: [{ remove: AWAITING }] } }) });
   const closed = await transitionTo(taskKey, (s) => s.category === 'done' && !/cancel|declin|won/i.test(s.name), true);
-  await kvs.set(draftKey(taskKey), { ...d, state: 'sent', approvedBy: name, approvedAt: new Date().toISOString() } satisfies StoredDraft);
-  await addActivity({ at: new Date().toISOString(), kind: 'crew_approved', issue_key: d.complaintKey, actor: accountId ?? 'user', summary: `${taskKey}: ${d.subject} approved by ${name}. ${sent}` });
+  await kvs.set(draftKey(taskKey), { ...d, state: 'sent', approvedBy: name, approvedById: accountId, approvedAt: new Date().toISOString() } satisfies StoredDraft);
+  await addActivity({ at: new Date().toISOString(), kind: 'crew_approved', issue_key: d.complaintKey, actor: accountId ?? 'user', summary: `${taskKey}: ${d.subject} approved. ${sent}` });
   await notifyChanged([d.complaintKey, taskKey], 'task');
   return { ok: true, sent: `${sent}${closed ? ` ${taskKey} moved to ${closed}.` : ''}` };
 }
