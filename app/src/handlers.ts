@@ -10,7 +10,15 @@ type Job = { kind: 'escape'; issueKey: string } | { kind: 'task'; issueKey: stri
 
 interface JiraEvent { issue?: { key?: string }; comment?: { id?: string }; changelog?: { items?: { field?: string; fieldId?: string }[] } }
 
-const push = (job: Job, delayInSeconds?: number) => work.push({ body: job as unknown as Record<string, unknown>, ...(delayInSeconds ? { delayInSeconds } : {}) });
+const push = (job: Job, delayInSeconds?: number) => work.push({
+  body: job as unknown as Record<string, unknown>,
+  ...(delayInSeconds ? { delayInSeconds } : {}),
+  // One analysis per complaint at a time, so two events never create the containment tasks twice.
+  ...(job.kind === 'escape' ? { concurrency: { key: `escape-${job.issueKey}`, limit: 1 } } : {}),
+});
+
+/** Queue the analysis of a request Nexura created itself: Jira's own event is ignored (ignoreSelf). */
+export const queueAnalysis = (issueKey: string) => push({ kind: 'escape', issueKey });
 
 /** A new request, for example a customer's email. The short delay lets Jira attach the photos first. */
 export async function onIssueCreated(event: JiraEvent): Promise<void> {

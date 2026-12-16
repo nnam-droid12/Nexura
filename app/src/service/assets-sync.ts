@@ -93,7 +93,7 @@ async function loadAttrs(ctx: Ctx, typeName: string): Promise<Map<string, string
 /** Create (or find) the schema, object types and attributes. */
 export async function ensureAssetsModel(who: 'user' | 'app' = 'user'): Promise<Ctx> {
   const w = await assetsWorkspaceId(who);
-  if (!w.workspaceId) throw new Error(`Assets is not available on this site (workspace lookup returned ${w.status}).`);
+  if (!w.workspaceId) throw new Error(`Assets is not available on this site (it may not be part of your Jira Service Management plan; lookup returned ${w.status}). Nexura works without it.`);
   const ctx: Ctx = { who, ws: w.workspaceId, schemaId: '', typeIds: new Map(), attrIds: new Map(), labelAttr: new Map(), log: [] };
   let schemaId = await findSchema(ctx.ws, who);
   if (!schemaId) {

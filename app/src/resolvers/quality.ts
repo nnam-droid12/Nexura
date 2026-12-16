@@ -13,7 +13,7 @@ import { kvs } from '@forge/kvs';
 import { buildGraph } from './graph';
 import { goalContext, rememberCloudId } from '../service/goals';
 import { approveDraft, crewTaskView, getDraft, submitDraft } from '../service/crew';
-import { getSettings, saveSettings, type QualitySettings } from '../settings';
+import { getSettings, isQualityProject, saveSettings, type QualitySettings } from '../settings';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string } } }
 type Req<P = Record<string, unknown>> = { payload: P; context: Ctx };
@@ -91,6 +91,15 @@ export function escapeView(record: EscapeRecord, a: EscapeAnalysis, w: QualityWo
   };
 }
 
+/** A request that just arrived in a quality space: the analysis is probably still running. */
+async function stillReading(issueKey: string): Promise<boolean> {
+  if (!isQualityProject(await getSettings(), issueKey.split('-')[0]!)) return false;
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=created`, { headers: { Accept: 'application/json' } });
+  if (res.status !== 200) return false;
+  const created = ((await res.json()) as { fields?: { created?: string } }).fields?.created;
+  return !!created && Date.now() - Date.parse(created) < 90_000;
+}
+
 export async function taskStatuses(keys: string[]): Promise<Record<string, TaskLive>> {
   if (!keys.length) return {};
   const jql = `key in (${keys.join(',')})`;
@@ -125,7 +134,7 @@ export function registerQuality(resolver: Resolver): void {
     if (!issueKey) throw new Error('No issue in context.');
     await assertCanView(issueKey);
     const cur = await currentAnalysis(issueKey);
-    if (!cur) return { escape: null };
+    if (!cur) return { escape: null, reading: await stillReading(issueKey) };
     const statuses = await taskStatuses(cur.record.tasks.map((t) => t.key));
     return { escape: escapeView(cur.record, cur.analysis, cur.world, statuses), demo: { canSkip: !!(await qualityDemoState()) && await isDemoCustomer(cur.record.escape.customerId), skippedHours: cur.record.skippedHours ?? 0 } };
   });
@@ -311,6 +320,12 @@ export function registerQuality(resolver: Resolver): void {
     return runImport({ files, save: payload.save === true, replace: payload.replace !== false, dateOrder: payload.dateOrder === 'mdy' ? 'mdy' : 'dmy', by: context.accountId ?? 'user' });
   });
   resolver.define('register.remove', async ({ context }: Req<Record<string, never>>) => { await assertAdmin(); await removeImported(context.accountId ?? 'user'); return { ok: true }; });
-  resolver.define('qdemo.sample', async () => { await assertAdmin(); return createSampleComplaint(); });
+  resolver.define('qdemo.sample', async () => {
+    await assertAdmin();
+    const r = await createSampleComplaint();
+    const { queueAnalysis } = await import('../handlers');
+    await queueAnalysis(r.key);
+    return r;
+  });
   resolver.define('qdemo.remove', async () => { await assertAdmin(); return removeQualityDemo(); });
 }

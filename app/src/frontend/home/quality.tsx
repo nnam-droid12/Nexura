@@ -152,7 +152,7 @@ export function QualityDemoCard() {
             <Button appearance="primary" isDisabled={!project || !!busy} onClick={() => run('load', async () => {
               const r = await call<{ state: QDemoState }>('qdemo.load', { serviceProject: project!.value });
               setState(r.state);
-              return `Register loaded: ${r.state.counts.part ?? 0} parts, ${r.state.counts.lot ?? 0} lots, ${r.state.counts.shipment ?? 0} shipments. ${r.state.serviceProject} is now watched for complaints. Next: publish it to Assets.`;
+              return `Register loaded: ${r.state.counts.part ?? 0} parts, ${r.state.counts.lot ?? 0} lots, ${r.state.counts.shipment ?? 0} shipments. ${r.state.serviceProject} is now watched for complaints. Next: create the sample complaint.`;
             })}>{busy === 'load' ? 'Loading…' : 'Load the Kelbrook world'}</Button>
           </Inline>
         </Stack>
@@ -168,8 +168,8 @@ export function QualityDemoCard() {
             <Text>This morning at Sunderland Assembly our operators found 40 cracked brackets on part HM-55102-A during seat installation. The label on the affected boxes shows lot L2611. The cracks are at the bend radius next to the mounting hole. We have quarantined the boxes. That leaves us about one shift of good stock of this bracket, and our line uses 1,200 per day. This is a safety-related part. We need containment confirmed within 24 hours, otherwise we will move you to controlled shipping.</Text>
           </Box>
           <ButtonGroup>
-            <Button appearance="primary" isDisabled={!!busy || !phases.length} onClick={publish}>{busy?.startsWith('assets') ? `Publishing ${busy.split(':')[1] ?? ''}…` : 'Publish register to Assets'}</Button>
-            <Button isDisabled={!!busy} onClick={() => run('sample', async () => { const r = await call<{ key: string }>('qdemo.sample'); setState({ ...state, sampleKey: r.key }); return `Created ${r.key}. Open it: the escape brief appears in a few seconds.`; })}>Create the sample complaint</Button>
+            <Button appearance="primary" isDisabled={!!busy} onClick={() => run('sample', async () => { const r = await call<{ key: string }>('qdemo.sample'); setState({ ...state, sampleKey: r.key }); return `Created ${r.key}. Open it and expand Nexura Quality on the right: the analysis appears within a minute.`; })}>Create the sample complaint</Button>
+            <Button isDisabled={!!busy || !phases.length} onClick={publish}>{busy?.startsWith('assets') ? `Publishing ${busy.split(':')[1] ?? ''}…` : 'Publish register to Assets (optional)'}</Button>
             <Button isDisabled={!!busy} onClick={() => run('refresh', async () => { const r = await call<{ state: QDemoState }>('qdemo.refresh'); setState(r.state); return 'Demo dates refreshed: lots, trucks and stock are now dated from this moment. New complaints use them; earlier ones keep their own clocks.'; })}>Refresh demo dates</Button>
             <Button appearance="subtle" isDisabled={!!busy} onClick={() => run('remove', async () => { const r = await call<{ escapes: number }>('qdemo.remove'); setState(null); return `Removed the demo register and ${r.escapes} demo escapes. Assets objects and Jira requests are left in place.`; })}>Remove demo register</Button>
           </ButtonGroup>

@@ -13,18 +13,26 @@ function App() {
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [demo, setDemo] = useState<{ canSkip: boolean; skippedHours: number } | null>(null);
+  const [reading, setReading] = useState(false);
   const [isTask, setIsTask] = useState<boolean | undefined>(undefined);
 
   const load = useCallback(async () => {
     if (!issueKey) return;
     try {
-      const r = await call<{ escape: EscapeViewModel | null; demo?: { canSkip: boolean; skippedHours: number } }>('escape.get', { issueKey });
+      const r = await call<{ escape: EscapeViewModel | null; reading?: boolean; demo?: { canSkip: boolean; skippedHours: number } }>('escape.get', { issueKey });
       setEscape(r.escape);
+      setReading(!r.escape && !!r.reading);
       setDemo(r.demo ?? null);
       setError(null);
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, [issueKey]);
   useEffect(() => { void load(); }, [load]);
+  // A complaint that just arrived: look again every few seconds until the analysis is there.
+  useEffect(() => {
+    if (!reading) return undefined;
+    const t = setInterval(() => void load(), 4000);
+    return () => clearInterval(t);
+  }, [reading, load]);
   useLiveRefresh(() => void load(), (keys) => !!issueKey && keys.includes(issueKey));
 
   const run = async (fn: () => Promise<string>) => {
@@ -60,7 +68,8 @@ function App() {
       {escape && <EscapeView e={escape} busy={busy} onMilestone={milestone} />}
       {escape && issueKey && <EightDCard issueKey={issueKey} />}
       {escape === null && issueKey && <CrewTaskView issueKey={issueKey} onResolved={setIsTask} />}
-      {escape === null && isTask === false && <EmptyState header="Not a quality escape" description="When a customer reports bad parts in a quality service project, Nexura traces the lots, starts the customer's clocks and creates the containment tasks here." />}
+      {escape === null && isTask === false && reading && <Inline space="space.100" alignBlock="center"><Spinner label="Reading" /><Text>Nexura is reading this request and tracing the parts. This takes a few seconds.</Text></Inline>}
+      {escape === null && isTask === false && !reading && <EmptyState header="No quality escape found" description="When a customer reports bad parts in a quality service project, Nexura traces the lots, starts the customer's clocks and creates the containment tasks here." />}
     </Stack>
   );
 }
