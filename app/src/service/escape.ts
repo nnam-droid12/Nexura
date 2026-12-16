@@ -430,15 +430,14 @@ export async function inspectPhotos(issueKey: string): Promise<{ key: string }> 
   if (!cur) throw new Error(`${issueKey} is not a tracked quality escape.`);
   const q = (await getSettings()).quality;
   if (!q.inspectionSpace) throw new Error('Set the space for photo inspections in Nexura settings first.');
-  const { requestPhotoInspection, assignInspector } = await import('./inspection');
+  const { requestPhotoInspection, readyInspection } = await import('./inspection');
   const { record, analysis, world } = cur;
   if (!record.inspection) {
     const cust = world.customers.find((c) => c.id === record.escape.customerId)?.name;
     const key = await requestPhotoInspection(issueKey, record, q.inspectionSpace, [cust, record.escape.partNo, record.escape.defect.replace('_', ' ')].filter(Boolean).join(', '));
     if (!key) throw new Error(`${issueKey} has no photos to inspect.`);
   }
-  await assignInspector(record.inspection!.key);
-  record.inspection!.assigned = true;
+  await readyInspection(record.inspection!.key);
   await saveEscape(record, nextDue(analysis));
   return { key: record.inspection!.key };
 }

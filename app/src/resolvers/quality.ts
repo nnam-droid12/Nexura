@@ -194,8 +194,10 @@ export function registerQuality(resolver: Resolver): void {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
     const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/properties/nexura.photoFindings`, { headers: { Accept: 'application/json' } });
-    if (res.status !== 200) return { findings: null };
-    return { findings: ((await res.json()) as { value?: unknown }).value ?? null };
+    // The agent is an optional add-on: without an inspection space the panel does not mention it.
+    const available = !!(await getSettings()).quality.inspectionSpace;
+    if (res.status !== 200) return { findings: null, available };
+    return { findings: ((await res.json()) as { value?: unknown }).value ?? null, available };
   });
   resolver.define('escape.inspect', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;

@@ -10,20 +10,22 @@ const WORD: Record<string, string> = { crack: 'Crack / fracture', burr: 'Burr / 
 
 export function PhotoFindings({ issueKey, inspection, site }: { issueKey: string; inspection?: { key: string; assigned: boolean } | null; site?: string | null }) {
   const [f, setF] = useState<Findings | null>(null);
-  useEffect(() => { void call<{ findings: Findings | null }>('escape.photos', { issueKey }).then((r) => setF(r.findings)).catch(() => setF(null)); }, [issueKey]);
+  useEffect(() => { void call<{ findings: Findings | null; available: boolean }>('escape.photos', { issueKey }).then((r) => { setF(r.findings); setAvailable(r.available); }).catch(() => setF(null)); }, [issueKey]);
+  const [available, setAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [handed, setHanded] = useState<string | null>(null);
   const href = (k: string) => (site ? `${site}/browse/${k}` : `/browse/${k}`);
   const ask = async () => {
     setBusy(true); setMsg(null);
-    try { const r = await call<{ key: string }>('escape.inspect', { issueKey }); setHanded(r.key); setMsg({ ok: true, text: `Sent to the Nexura Photo Inspector agent. Open ${r.key} to watch it work and approve the findings.` }); }
+    try { const r = await call<{ key: string }>('escape.inspect', { issueKey }); setHanded(r.key); setMsg({ ok: true, text: `${r.key} is ready with the photos. Open it and choose Nexura Photo Inspector as the assignee: the agent starts, and asks you before it posts anything.` }); }
     catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) }); }
     finally { setBusy(false); }
   };
   const key = handed ?? inspection?.key;
-  const button = <Inline space="space.100" alignBlock="center"><Button appearance={f ? 'subtle' : 'default'} isDisabled={busy} onClick={ask}>{busy ? 'Sending…' : f ? 'Inspect the photos again' : 'Inspect the photos with the agent'}</Button>{key && <Link href={href(key)} openNewTab>{key}</Link>}</Inline>;
+  const button = <Inline space="space.100" alignBlock="center"><Button appearance={f ? 'subtle' : 'default'} isDisabled={busy} onClick={ask}>{busy ? 'Preparing…' : f ? 'Inspect the photos again' : 'Prepare a photo inspection'}</Button>{key && <Link href={href(key)} openNewTab>{key}</Link>}</Inline>;
   const note = msg && <SectionMessage appearance={msg.ok ? 'success' : 'warning'}><Text>{msg.text}</Text></SectionMessage>;
+  if (!f && !available) return null;
   if (!f) {
     return (
       <Stack space="space.075">
