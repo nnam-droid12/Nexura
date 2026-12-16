@@ -1,0 +1,74 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nexura user guide</title><style>
+body{margin:0;background:#F7F1E4;color:#1F1B16;font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif}main{max-width:760px;margin:0 auto;padding:32px 22px 80px}
+nav{display:flex;flex-wrap:wrap;gap:8px 22px;align-items:center;padding-bottom:22px;border-bottom:1px solid #DDD2BD}nav b{display:flex;align-items:center;gap:10px;font-size:20px;margin-right:auto}nav b a{color:inherit;text-decoration:none}
+a{color:#B23F06}h1{font-size:38px;line-height:1.15;letter-spacing:-.02em;margin:38px 0 14px}h2{font-size:24px;margin:40px 0 8px}h3{font-size:19px;margin:28px 0 6px}li{margin:6px 0}</style></head><body><main>
+<nav><b><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#1D7AFC"/><path d="M7 16.5V7.5l10 9V7.5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><a href="/">Nexura</a></b><a href="/guide">User guide</a><a href="/support">Support</a><a href="/privacy">Privacy</a></nav>
+<h1>Nexura user guide</h1>
+<p>Nexura helps automotive suppliers respond when a customer reports a defective part. It reads the complaint in Jira Service Management, finds the suspect lots, starts the customer's deadlines, creates the containment tasks and guides the 8D report.</p>
+<h2>Before you start</h2>
+<ul>
+<li>A Jira Cloud site with Jira Service Management.</li>
+<li>Site administrator rights to install Nexura and change its settings.</li>
+<li>Jira Assets is optional. Nexura works without it.</li>
+</ul>
+<h2>Try it with the demo</h2>
+<ol>
+<li>Open <strong>Apps &gt; Nexura &gt; Settings</strong>.</li>
+<li>Under <strong>Quality demo</strong>, choose a service space and click <strong>Load the Kelbrook world</strong>. This loads a fictional supplier with parts, lots, shipments and two fictional customers.</li>
+<li>Click <strong>Create the sample complaint</strong>, then open it.</li>
+<li>Expand <strong>Nexura Quality</strong> on the right of the complaint. The analysis appears within about a minute.</li>
+<li>Click <strong>Show the map of suspect parts</strong> to see every suspect lot and where the parts are now.</li>
+<li>Click <strong>Skip ahead 2 h</strong> or <strong>Skip ahead 4 h</strong> to see how the deadlines and the countdown change. These buttons appear only for demo customers.</li>
+</ol>
+<p>To remove the demo, click <strong>Remove demo register</strong>.</p>
+<h2>Use your own data</h2>
+<p>Nexura traces complaints against a register of your customers, parts, lots, shipments and stock.</p>
+<ol>
+<li>Export each list from your ERP or Excel as a CSV file.</li>
+<li>In <strong>Apps &gt; Nexura &gt; Settings &gt; Your register</strong>, add the files. Nexura recognises each file by its column headings. Click <strong>Show the columns</strong> to see the headings it expects.</li>
+<li>Check the result. Every row is checked, and nothing is saved until you click <strong>Import</strong>.</li>
+<li>In <strong>Settings</strong>, enter the key of the service space where customer complaints arrive.</li>
+</ol>
+<p><strong>Try the example files</strong> shows how an import looks. <strong>Remove my import</strong> removes imported data.</p>
+<h2>Work on a complaint</h2>
+<p>When a complaint arrives in a watched service space, Nexura reads it and posts an internal note. Customers do not see that note. The <strong>Nexura Quality</strong> panel shows:</p>
+<ul>
+<li>the part, lot, quantity and defect it found, with the barcodes read from a photo of the box label</li>
+<li>the suspect lots, why they are suspect, and where the parts are: in your warehouse, in transit or delivered</li>
+<li>the line-stop countdown: when the customer runs out of good parts, and which option can reach them in time</li>
+<li>the cost so far and the cost still at risk</li>
+<li>the customer's containment and 8D deadlines, their defect rate (PPM), and earlier complaints about the same defect</li>
+<li>the containment tasks</li>
+</ul>
+<p>If the customer did not say how much good stock they have, Nexura adds the question to the reply. When the customer answers, the countdown updates.</p>
+<p>If you change the request, or the analysis is missing, click <strong>Re-analyse from the request</strong>.</p>
+<h2>Approve a reply or a task</h2>
+<p>Open a containment task to see the drafted message. Nothing is sent until a person approves it. When you approve a customer reply, it is posted on the complaint in your name, and Jira Service Management may email it to the customer.</p>
+<h3>Let the agent draft it</h3>
+<ol>
+<li>In Rovo Studio, turn on the <strong>Work items</strong> surface for the <strong>Nexura Quality Agent</strong>.</li>
+<li>In Nexura settings, choose an ordinary Jira space (not a service space) for containment tasks.</li>
+<li>Set a containment task's <strong>Assignee</strong> to the Nexura Quality Agent. It drafts the step and waits for your approval.</li>
+</ol>
+<p>Nexura's code rejects a draft that contains a figure that is not in the register.</p>
+<h2>Stop complaints closing too early</h2>
+<p>Edit the workflow used by your complaints. On the transition that closes a complaint, add the validator <strong>Nexura 8D closure gate</strong>. Jira then refuses to close the complaint until containment is confirmed and the 8D report is complete, and it lists what is missing.</p>
+<p>When a complaint with a complete 8D report is closed, the customer gets a closure letter as a reply on their request.</p>
+<h2>What the customer sees</h2>
+<p>On their request in the customer portal, customers see <strong>Containment progress</strong>: the containment steps, their deadlines, and when good parts should reach their line. They never see costs or other customers.</p>
+<h2>Ask Rovo, or another assistant</h2>
+<p>Open Rovo, choose the <strong>Nexura Quality Agent</strong> and ask, for example:</p>
+<ul>
+<li>If lot L2611 is bad, where are the parts now?</li>
+<li>Will Halden's line stop before good parts arrive?</li>
+<li>Which quality escapes have a clock due soon?</li>
+</ul>
+<p>To use Nexura's tools from another assistant that supports MCP, a site administrator turns on <strong>Expose tools to MCP-compatible apps</strong> under the Rovo settings in Atlassian Administration.</p>
+<h2>Troubleshooting</h2>
+<ul>
+<li><strong>"No quality escape found":</strong> check that the service space is listed in Nexura settings and that the request mentions a part, a lot or a defect. Then click <strong>Re-analyse from the request</strong>.</li>
+<li><strong>The countdown says the figures are missing:</strong> the customer has not given their remaining stock and daily use. Send the drafted reply to ask them.</li>
+<li><strong>The demo's shipments have already arrived:</strong> click <strong>Refresh demo dates</strong>, then create a new sample complaint.</li>
+<li><strong>Assets is not available:</strong> this depends on your Jira Service Management plan. You can use Nexura without it.</li>
+</ul>
+</main></body></html>
