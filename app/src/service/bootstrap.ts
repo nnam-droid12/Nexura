@@ -117,6 +117,14 @@ export async function runBootstrap(spec: string): Promise<void> {
   }
   // `KCQ:refresh` re-dates the demo world. `KCQ:importtest` imports the example foundry, checks that
   // its complaint is analysed from the imported rows, and removes them again. Creates no tickets.
+  // `KCQ:privacy` runs the weekly personal data report now and counts what is still stored in full.
+  if (steps.includes('privacy')) {
+    const { reportPersonalData } = await import('./privacy');
+    const { listEscapes } = await import('../db/quality');
+    const full = async () => (await listEscapes(5000)).filter((e) => e.reporterEmail && !e.reporterEmail.startsWith('@')).length;
+    const before = await full();
+    out.privacy = { ...(await reportPersonalData()), fullAddresses: { before, after: await full() } };
+  }
   if (steps.includes('refresh')) {
     const { refreshDemoDates } = await import('./quality-demo');
     out.refresh = (await refreshDemoDates()).loadedAt;
