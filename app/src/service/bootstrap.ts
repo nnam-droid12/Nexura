@@ -224,6 +224,11 @@ export async function runBootstrap(spec: string): Promise<void> {
       comments: (ir.fields?.comment?.comments ?? []).map((c) => ({ at: c.created, public: c.jsdPublic, by: c.author?.accountId === rep?.accountId ? 'reporter' : c.author?.accountType })),
     };
     console.log(`[nexura] ${step}: ${JSON.stringify(out[step])}`);
+    const lk = await api.asApp().requestJira(route`/rest/servicedeskapi/request/${key}`, H);
+    const web = lk.status === 200 ? ((await lk.json()) as { _links?: { web?: string } })._links?.web : `status ${lk.status}`;
+    const pc = await api.asApp().requestJira(route`/rest/servicedeskapi/request/${key}/comment?public=true&internal=false&limit=50`, H);
+    const pv = pc.status === 200 ? ((await pc.json()) as { values?: { body?: string; created?: { friendly?: string }; author?: { displayName?: string } }[] }).values : undefined;
+    console.log(`[nexura] ${step} portal: ${web} comments: ${JSON.stringify((pv ?? []).map((c) => [c.created?.friendly, c.author?.displayName, (c.body ?? '').slice(0, 60)]))} (${pc.status})`);
   }
   // `KCQ:workflow` reads the project's workflows (changes nothing) and logs each transition's rules.
   if (steps.includes('workflow')) {
