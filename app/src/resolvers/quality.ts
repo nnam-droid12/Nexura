@@ -13,6 +13,7 @@ import { kvs } from '@forge/kvs';
 import { buildGraph } from './graph';
 import { goalContext, rememberCloudId } from '../service/goals';
 import { approveDraft, crewTaskView, getDraft, submitDraft } from '../service/crew';
+import { assertCanEdit, canSee } from '../service/access';
 import { getSettings, isQualityProject, saveSettings, type QualitySettings } from '../settings';
 
 interface Ctx { accountId?: string; cloudId?: string; extension?: { issue?: { key?: string } } }
@@ -142,21 +143,21 @@ export function registerQuality(resolver: Resolver): void {
   resolver.define('escape.skip', async ({ payload, context }: Req<{ issueKey?: string; hours: number }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
+    await assertCanEdit(issueKey);
     return skipAhead(issueKey, Number(payload.hours), context.accountId ?? 'user');
   });
 
   resolver.define('escape.analyse', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
+    await assertCanEdit(issueKey);
     return analyseComplaint(issueKey, { force: true });
   });
 
   resolver.define('escape.milestone', async ({ payload, context }: Req<{ issueKey?: string; milestone: 'containment' | 'interim' | 'final' }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
+    await assertCanEdit(issueKey);
     if (!['containment', 'interim', 'final'].includes(payload.milestone)) throw new Error('Unknown milestone.');
     await markMilestone(issueKey, payload.milestone, context.accountId ?? 'user');
     return { ok: true };
@@ -166,7 +167,10 @@ export function registerQuality(resolver: Resolver): void {
   resolver.define('escapes.list', async () => {
     await ensureSchema();
     const q = (await getSettings()).quality;
-    const [records, world] = await Promise.all([listEscapes(300), loadWorld(worldConfig(q))]);
+    const [all, world] = await Promise.all([listEscapes(300), loadWorld(worldConfig(q))]);
+    // Only complaints this person can open in Jira.
+    const visible = await canSee(all.filter((r) => r.text).map((r) => r.escape.issueKey ?? ''));
+    const records = all.filter((r) => visible.has(r.escape.issueKey ?? ''));
     const now = new Date();
     const rows = records.filter((r) => r.text).map((r) => {
       const cust = world.customers.find((c) => c.id === r.escape.customerId);
@@ -211,7 +215,7 @@ export function registerQuality(resolver: Resolver): void {
   resolver.define('escape.inspect', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
+    await assertCanEdit(issueKey);
     return inspectPhotos(issueKey);
   });
   resolver.define('assets.lots', async ({ payload, context }: Req<{ issueKey?: string }>) => {
@@ -239,7 +243,7 @@ export function registerQuality(resolver: Resolver): void {
   resolver.define('crew.draft', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
+    await assertCanEdit(issueKey);
     const r = await submitDraft(issueKey, 'person');
     if (!r.ok) throw new Error(r.error);
     return { ok: true };
@@ -247,6 +251,7 @@ export function registerQuality(resolver: Resolver): void {
   resolver.define('crew.approve', async ({ payload, context }: Req<{ issueKey?: string }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
+    await assertCanEdit(issueKey);
     const r = await approveDraft(issueKey, context.accountId);
     if (!r.ok) throw new Error(r.error);
     return { sent: r.sent };
@@ -269,7 +274,7 @@ export function registerQuality(resolver: Resolver): void {
   resolver.define('escape.8d.save', async ({ payload, context }: Req<{ issueKey?: string; patch: Record<string, unknown> }>) => {
     const issueKey = payload.issueKey ?? context.extension?.issue?.key;
     if (!issueKey) throw new Error('No issue in context.');
-    await assertCanView(issueKey);
+    await assertCanEdit(issueKey);
     const r = await save8D(issueKey, (payload.patch ?? {}) as never, context.accountId ?? 'user');
     return { eightD: await gateFor(issueKey), gate: r.gate };
   });

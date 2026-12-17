@@ -21,7 +21,7 @@ Nexura is an Atlassian Forge app that helps automotive suppliers handle customer
 - A read-only containment page on the customer's own request in the customer portal.
 
 ## Access
-The ticket panel and the Rovo actions about a ticket check that you can see that ticket. Register data and the escapes list on the Nexura page are visible to everyone who can open Nexura.
+The ticket panel and the Rovo actions about a ticket check that you can see that ticket. Changing a complaint through Nexura needs permission to edit it, and the escapes list shows only complaints that person can open. Register data on the Nexura page is visible to everyone who can open Nexura.
 
 ## Deletion
 - Jira administrators can delete all Nexura data in **Nexura > Settings > Delete all Nexura data**.

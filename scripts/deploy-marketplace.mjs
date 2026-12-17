@@ -27,6 +27,10 @@ const run = (cmd, args, cwd) => {
   const r = spawnSync(cmd, args, { cwd, stdio: 'inherit', shell: true });
   if (r.status !== 0) process.exit(r.status ?? 1);
 };
+// Release checks: a type error or a failed test stops the release; library warnings are shown for review.
+run('npm', ['run', 'typecheck', '-w', 'nexura-app'], root);
+run('npm', ['run', 'test', '-w', '@nexura/core'], root);
+spawnSync('npm', ['audit', '--omit=dev', '--audit-level=high'], { cwd: root, stdio: 'inherit', shell: true });
 run('npm', ['run', 'build', '-w', '@nexura/core'], root);
 run('npm', ['run', 'build:graph'], app);
 rmSync(copy, { recursive: true, force: true });

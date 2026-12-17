@@ -32,6 +32,7 @@ import { noteLinks } from './service/speak';
 import { ensureSchema } from './service/schema-guard';
 import { getSettings } from './settings';
 import { goalContext } from './service/goals';
+import { canEdit, canSee } from './service/access';
 
 type Payload = Record<string, unknown> & { context?: { cloudId?: string; jira?: { issueKey?: string } } };
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
@@ -41,18 +42,6 @@ const isJiraKey = (k: string) => /^[A-Z][A-Z0-9_]+-\d+$/.test(k);
 
 async function site(): Promise<string> {
   return ((await kvs.get('nexura:site-url')) as string | undefined) ?? '';
-}
-
-async function canSee(keys: string[]): Promise<Set<string>> {
-  const ok = new Set<string>();
-  const real = [...new Set(keys.filter((k) => /^[A-Z][A-Z0-9_]+-\d+$/.test(k)))];
-  for (let i = 0; i < real.length; i += 50) {
-    const jql = `key in (${real.slice(i, i + 50).join(',')})`;
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql?jql=${jql}&fields=key&maxResults=50`);
-    if (res.status !== 200) continue;
-    for (const it of ((await res.json()) as { issues?: { key: string }[] }).issues ?? []) ok.add(it.key);
-  }
-  return ok;
 }
 
 async function world(): Promise<QualityWorld> {
@@ -288,6 +277,7 @@ export async function submitStepAction(payload: Payload) {
   const taskKey = str(payload.taskKey) ?? payload.context?.jira?.issueKey;
   if (!taskKey) return { error: 'Which containment task?' };
   if (!(await canSee([taskKey])).has(taskKey)) return { error: `You cannot see ${taskKey}, or it does not exist.` };
+  if (!(await canEdit(taskKey))) return { error: `You do not have permission to edit ${taskKey}.` };
   const r = await submitDraft(taskKey, 'agent', str(payload.text));
   if (!r.ok) return { error: r.error };
   const base = await site();
@@ -298,6 +288,7 @@ export async function submitStepAction(payload: Payload) {
 export async function approveStepAction(payload: Payload & { context?: { accountId?: string } }) {
   const taskKey = str(payload.taskKey) ?? payload.context?.jira?.issueKey;
   if (!taskKey) return { error: 'Which containment task?' };
+  if (!(await canEdit(taskKey))) return { error: `You do not have permission to edit ${taskKey}.` };
   const r = await approveDraft(taskKey, (payload.context as { accountId?: string } | undefined)?.accountId);
   return r.ok ? { taskKey, status: r.sent } : { error: r.error };
 }
