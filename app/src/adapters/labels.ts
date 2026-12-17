@@ -123,7 +123,7 @@ export async function labelFactsFor(issueKey: string, known: { lots: string[]; p
     const img = decodeImage(bytes, a.mimeType);
     if (!img) continue;
     const codes = decodeBarcodes(img);
-    console.log(`[nexura] ${issueKey} ${a.filename}: ${codes.length} barcode(s) ${JSON.stringify(codes).slice(0, 300)}`);
+    console.log(`[nexura] ${issueKey}: ${codes.length} barcode(s) read from a photo`); // counts only, never the content
     if (codes.length) out.push({ file: a.filename, facts: parseLabel(codes, known) });
   }
   return out;
