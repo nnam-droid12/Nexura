@@ -383,7 +383,6 @@ permissions:
     - write:cmdb-object:jira
     - read:cmdb-schema:jira
     - write:cmdb-schema:jira
-    - delete:cmdb-schema:jira
     - read:cmdb-type:jira
     - write:cmdb-type:jira
     - read:cmdb-attribute:jira

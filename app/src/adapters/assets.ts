@@ -29,25 +29,3 @@ export async function assetsCall(who: Who, workspaceId: string, path: string, in
   const text = await res.text();
   try { return { status: res.status, json: text ? JSON.parse(text) : undefined }; } catch { return { status: res.status, text: text.slice(0, 300) }; }
 }
-
-/** Diagnostic: what this app can do with Assets on this site, as the app and as the signed-in admin. */
-export async function probeAssets(opts: { tryWrite: boolean }): Promise<Record<string, unknown>> {
-  const out: Record<string, unknown> = {};
-  for (const who of ['user', 'app'] as const) {
-    const ws = await assetsWorkspaceId(who);
-    out[`${who}.workspace`] = ws;
-    if (!ws.workspaceId) continue;
-    const list = await assetsCall(who, ws.workspaceId, 'objectschema/list');
-    out[`${who}.schemas`] = { status: list.status, names: ((list.json as { values?: { name: string; objectSchemaKey: string }[] })?.values ?? []).map((s) => `${s.name} (${s.objectSchemaKey})`), text: list.text };
-    if (opts.tryWrite && who === 'user') {
-      const created = await assetsCall(who, ws.workspaceId, 'objectschema/create', { method: 'POST', body: { name: 'Nexura probe', objectSchemaKey: 'NXPROBE', description: 'Temporary schema created by the Nexura Assets check; deleted immediately.' } });
-      out[`${who}.createSchema`] = { status: created.status, body: created.text ?? JSON.stringify(created.json ?? '').slice(0, 300) };
-      const id = (created.json as { id?: string } | undefined)?.id;
-      if (id) {
-        const del = await assetsCall(who, ws.workspaceId, `objectschema/${encodeURIComponent(id)}`, { method: 'DELETE' });
-        out[`${who}.deleteSchema`] = { status: del.status };
-      }
-    }
-  }
-  return out;
-}
