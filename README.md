@@ -13,6 +13,7 @@
 [![MCP](https://img.shields.io/badge/MCP-9%20tools-6554C0)](#mcp-the-same-facts-in-any-assistant)
 [![Runs on Atlassian](https://img.shields.io/badge/egress-none-22A06B)](#security-and-privacy)
 [![Tests](https://img.shields.io/badge/tests-63%20passing-22A06B)](#develop)
+[![License: MIT](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
 
 **Nexura turns a customer's complaint email into a fully worked quality escape inside Jira Service Management.**
 
@@ -24,8 +25,6 @@ A car plant finds 40 cracked brackets and emails the supplier: _"lot L2611, abou
 | **The production register** | Parts, lots, steel coils, press lines, shipments and stock, kept in Forge SQL. It is what makes every answer exact |
 | **Rovo agent and MCP** | Ask about any complaint, assign containment work to the agent like a teammate, or use the same tools from another assistant |
 | **Teamwork Graph and Assets** | Which company goals a complaint puts at risk, and a link from every suspect lot to its record |
-
-**Demo video:** [watch it on YouTube](https://youtu.be/HdB058EnZ0U) (4 min 47 s)
 
 **Jump to:** [Why Nexura](#why-nexura) · [What it does](#what-it-does) · [Try it in five minutes](#try-it-in-five-minutes) · [Agent crew](#an-agent-crew-for-containment) · [How it works](#how-it-works) · [Security](#security-and-privacy) · [Challenges](#challenges-and-lessons-learnt) · [What's next](#whats-next) · [Develop](#develop)
 
@@ -408,8 +407,6 @@ Optional, with a few more settings:
 - **8D closure gate.** Edit the workflow used by the complaint and add the validator **Nexura 8D closure gate** to the transition that closes it.
 - **MCP.** A site admin turns on **Expose tools to MCP-compatible apps** under Rovo settings in Atlassian Administration.
 
-Prefer to watch first? The [demo video](https://youtu.be/HdB058EnZ0U) shows the whole cycle, from the email on a phone to the closure letter.
-
 ---
 
 ## For Codegeist judges
@@ -479,8 +476,8 @@ The mark is a single **N** drawn as one unbroken line: one complaint, followed a
 | Color | HEX | Role |
 | --- | --- | --- |
 | **Nexura Blue** | `#1D7AFC` | The app icon |
-| **Ink** | `#1F1B16` | Text and the wordmark in the video and images |
-| **Cream** | `#F7F1E4` | Backgrounds in the video and images |
+| **Ink** | `#1F1B16` | Text and the wordmark in Nexura's images |
+| **Cream** | `#F7F1E4` | Backgrounds in Nexura's images |
 | **Safety Orange** | `#E4570F` | Highlights and inspection tags |
 | **Alarm Red** | `#C4281C` | Suspect lots and overdue clocks |
 | **Clear Green** | `#2B8A3E` | In time, contained, closed |
@@ -593,4 +590,4 @@ scripts/                demo label generators and the Marketplace deploy script
 
 ## License
 
-No license has been granted. All rights reserved. The code is shared for evaluation only.
+Nexura is released under the [MIT License](LICENSE).
