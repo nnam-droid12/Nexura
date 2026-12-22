@@ -333,7 +333,7 @@ flowchart TB
   Gate --> Core
 ```
 
-- **Forge platform.** Runtime `nodejs24.x`. Modules in [`app/manifest.yml`](app/manifest.yml): `jira:issuePanel`, `jira:issueContext`, `jiraServiceManagement:portalRequestDetail`, `jira:globalPage`, `jira:workflowValidator`, `rovo:agent`, `rovo:mcp`, 11 `action` modules, 3 `trigger` modules, 2 `scheduledTrigger` modules, 2 `consumer` modules and `sql`.
+- **Forge platform.** Runtime `nodejs24.x`. Modules in [`app/manifest.yml`](app/manifest.yml): `jira:issuePanel`, `jira:issueContext`, `jiraServiceManagement:portalRequestDetail`, `jira:globalPage`, `jira:workflowValidator`, `rovo:agent`, `rovo:mcp`, 11 `action` modules, 4 `trigger` modules, 2 `scheduledTrigger` modules, 2 `consumer` modules and `sql`.
 - **Hexagonal core.** Every quality rule lives in [`packages/core`](packages/core): parsing the complaint, reading labels, tracing, clocks, calendar, scorecard, recurrence, line stop, cost, drafts, 8D rules, the closure letter and the CSV importer. It has no Forge dependency, so the app, the Rovo actions and the tests all run the same decision code.
 - **The app.** [`app/src`](app/src) holds the triggers, consumers, resolvers, Rovo actions, adapters (Jira, Assets, Teamwork Graph, label photos) and services. Triggers stay tiny: they check the event, put a job on a queue and return.
 - **Frontend.** Forge UI Kit for the panel, the Nexura page and the customer portal page. The suspect-parts map is a small Custom UI bundle inside a Frame.
@@ -553,7 +553,7 @@ scripts/                demo label generators and the Marketplace deploy script
 | --- | --- |
 | Lines of TypeScript (core + app) | about 7,500 |
 | Automated tests | 63, in 9 suites |
-| Forge modules | 9 kinds, including 11 Rovo actions and 9 MCP tools |
+| Forge module types | 13, including 11 Rovo actions and 9 MCP tools |
 | Containment task types | 7 |
 | External calls from the main app | 0 |
 | Commits | 120+ since 25 November 2026 |
